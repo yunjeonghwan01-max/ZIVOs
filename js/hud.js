@@ -78,6 +78,7 @@ function drawRank(race, fs, compact) {
   if (!p.alive) { st = p.outReason === 'BREAK' ? 'DESTROYED' : 'ELIMINATED'; sc = '#ff4f6a'; }
   else if (locked) { st = '✔ QUALIFIED'; sc = '#3dff7a'; }
   else if (safe) { st = '안전 · ' + CFG.surviveRank + '등 안'; sc = '#bfffd6'; }
+  else if (p.heartSafe) { st = '▼ ' + CFG.surviveRank + '등 밖 · 하트 보호'; sc = '#7ff0ff'; }
   else { st = heartRule(p) ? '▼ ' + CFG.surviveRank + '등 밖 · ♥ −1' : '▼ 위험! ' + CFG.surviveRank + '등 안에 못 들면 탈락'; sc = Math.sin(View.time * 10) > 0 ? '#ff4f6a' : '#ffb0bd'; }
   outlined(st, x + 2, y + big + fs * 0.34, sc, 4);
   if (p.alive && (!CFG.rankElim || CFG.endless)) { ctx.font = `${fs * 0.34}px ${F_KR}`; outlined(CFG.endless ? '무한 생존 테스트' : '순위 벌칙 OFF', x + 2, y + big + fs * 0.8, '#ffd84a', 3); }
@@ -149,7 +150,7 @@ function drawStandings(race, fs, compact) {
   const cut = rows.findIndex(r => r.rank > CFG.surviveRank), band = cut > 0 ? rowH * 0.78 : 0, yOf = i => top + i * rowH + (cut >= 0 && i >= cut ? band : 0), tall = rows.length * rowH + band;
   ctx.fillStyle = 'rgba(26,6,48,0.5)'; rrect(x - 6, top - 4, w + 12, tall + 8, 8); ctx.fill();
   if (cut >= 0) { ctx.fillStyle = 'rgba(255,40,80,0.3)'; rrect(x - 6, yOf(cut) - band, w + 12, tall + top + 4 - (yOf(cut) - band), 8); ctx.fill(); }
-  if (band) { const by = yOf(cut) - band; ctx.fillStyle = '#ff3b5c'; ctx.fillRect(x - 6, by, w + 12, band - 2); ctx.font = `${band * 0.72}px ${F_KR}`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(`▲ 안전   ▼ ${CFG.rankOut ? '탈락' : '하트 −1'}`, x + w / 2, by + band * 0.7); }
+  if (band) { const by = yOf(cut) - band; ctx.fillStyle = '#ff3b5c'; ctx.fillRect(x - 6, by, w + 12, band - 2); ctx.font = `${band * 0.72}px ${F_KR}`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(`▲ 안전   ▼ ${CFG.rankOut ? '탈락' : p.heartSafe ? '하트 보호' : '하트 −1'}`, x + w / 2, by + band * 0.7); }
   HUD.standBottom = top + tall + 4;
   ctx.font = `${font}px ${F_NUM}`;
   rows.forEach((r, i) => {
@@ -193,6 +194,7 @@ function drawSpeed(race, fs, compact) {
   // 내구도
   const hy = yb - big - 6, hs = Math.max(9, fs * 0.3);
   HUD.speedTop = hy - hs * 1.6; HUD.hearts = { x: x + 6, y: hy - hs * 1.5, w: p.maxDur * hs * 2.5 + hs * 0.4, h: hs * 3 };
+  if (p.heartSafe) { const b = HUD.hearts; ctx.fillStyle = 'rgba(79,216,255,0.28)'; rrect(b.x - 4, b.y, b.w + 4, b.h, b.h / 2); ctx.fill(); ctx.strokeStyle = '#7ff0ff'; ctx.lineWidth = 3; ctx.stroke(); }   // 이번 라운드는 하트가 더 줄지 않는다
   for (let i = 0; i < p.maxDur; i++) {
     const hx = x + 6 + i * hs * 2.5, on = i < p.dur;
     ctx.save(); ctx.translate(hx + hs, hy); heartPath(ctx, 0, 0, hs * 1.05);
@@ -205,6 +207,7 @@ function drawSpeed(race, fs, compact) {
   ctx.font = `${fs * 0.42}px ${F_NUM}`;
   if (p.boostT > 0) { outlined('⚡ CRASH POWER', bx, hy + fs * 0.15, '#ffb02b', 4); bx += ctx.measureText('⚡ CRASH POWER').width + 10; }
   else if (p.invT > 0 && p.alive) { outlined('SHIELD ' + p.invT.toFixed(1), bx, hy + fs * 0.15, '#7ff0ff', 4); bx += ctx.measureText('SHIELD 0.0').width + 10; }
+  else if (p.heartSafe) { ctx.font = `${fs * 0.42}px ${F_KR}`; outlined('하트 보호', bx, hy + fs * 0.15, '#7ff0ff', 4); bx += ctx.measureText('하트 보호').width + 10; }
   // 수동 점프 쿨다운
   if (CFG.manualJump && p.alive && !document.body.classList.contains('slots-left')) {   // 왼쪽 아이템 배치에서는 메인 버튼이 점프 준비를 보여 준다
     const ready = p.jumpCd <= 0 && p.grounded && p.state === 'race';

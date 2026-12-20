@@ -25,6 +25,7 @@ const Final = {
     const f = race.finishFor(p), L = race.racers.filter(r => r.alive && r.nextFin === f.idx).sort((a, b) => b.x - a.x);
     const i = L.indexOf(p), done = f.order.length, rank = done + i + 1, slots = Math.min(CFG.surviveRank, race.participants(f));
     const ah = L[i - 1], bh = L[i + 1], m = o => Math.max(1, Math.round(Math.abs(o.x - p.x) / PX_PER_M)) + 'm';
+    if (rank > slots && p.heartSafe) { const cut = L[slots - done - 1]; return { rank, text: `하트 보호 중 · ${rank - slots}명 제치면 TOP ${slots}${cut ? ' · ' + m(cut) : ''}`, col: '#7ff0ff', o: ah, tense: false }; }
     if (rank > slots + 1) { const cut = L[slots - done - 1]; return { rank, text: `${rank - slots}명 더 제쳐야 ${heartRule(p) ? '하트를 지킨다' : '생존'}${cut ? ' · ' + m(cut) : ''}`, col: '#ff4f6a', o: ah, tense: true }; }
     if (rank === slots + 1) return { rank, text: ah ? `${ah.name}만 잡으면 ${heartRule(p) ? '하트를 지킨다' : '생존'}! ${m(ah)}` : heartRule(p) ? '하트 위기!' : '탈락 위기!', col: '#ff4f6a', o: ah, tense: true };
     if (rank === slots && bh) return { rank, text: `TOP ${slots} 사수! 뒤에 ${bh.name} ${m(bh)}`, col: '#ffd84a', o: bh, tense: true };
@@ -129,6 +130,7 @@ Bus.on('finish', (r, pos, q, f, exempt) => {
     return;
   }
   if (exempt && CFG.rankElim && !CFG.endless) {      // 순위 밖: 하트 하나로 버틴다
+    if (!race.card[race.card.length - 1].hp) { finishCard(race, pos, false); banner(`${pos}위 · 하트 보호`, `이번 라운드는 이미 하트를 잃었어요 · 남은 하트 ${p.dur}개`, '#7ff0ff', 2.4); return; }
     finishCard(race, pos, true); banner(`${pos}위 · ♥ −1`, `${CFG.surviveRank}등 밖! 남은 하트 ${p.dur}개${p.dur === 1 ? ' — 마지막 기회' : ' · 계속 달려요!'}`, '#ff4f6a', 2.4);
     flash('#ff3b5c', 0.4); FX.shake += 16; buzz([60, 40, 60]); sfx('heartLoss'); burst(r.x, r.y, 26, { min: 200, max: 900, cols: ['#ff4f6a', '#ff9aac', '#fff'], type: 'shard', size: 10, g: 1200, drag: 1, life: 1 }); return;
   }

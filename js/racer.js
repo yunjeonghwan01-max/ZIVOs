@@ -89,6 +89,7 @@ class Racer {
   get speed() { return Math.hypot(this.vx, this.vy); }
   get kmh() { return this.speed * KMH; }
   // 접촉 판정에서 빠지는 상태 (출발 보호 · 탈선 · 무적)
+  get heartSafe() { return CFG.heartOnce && this.isPlayer && this.alive && this.hurtRound === this.nextFin; }   // 이번 라운드에 이미 하트를 잃었다
   get shielded() { return this.ghostT > 0 || this.invT > 0 || this.state !== 'race'; }
 
   forwardDir() {
@@ -325,7 +326,8 @@ class Racer {
   // ---- CRASH ----
   takeHit(attacker, endless) {
     this.preCrashV = Math.max(this.speed, 200); this.preCrashVx = Math.max(this.vx, 0);
-    if (!(endless && this.dur <= 1)) this.dur--;
+    const safe = this.heartSafe;
+    if (!safe && !(endless && this.dur <= 1)) { this.dur--; this.hurtRound = this.nextFin; }
     this.s.crashLose++;
     this.hitFlash = 1;
     if (this.dur <= 0) return 'break'; // 탈락 처리는 Race.eliminate 가 (통계·게임오버 포함)
@@ -337,7 +339,7 @@ class Racer {
     this.boostT = 0; this.streak = 0; this.holding = false;
     this.resetAir();
     this.jelly.impulse(attacker.x < this.x ? -1 : 1, 0, 9); this.jelly.poke(10);
-    return 'crash';
+    return safe ? 'safe' : 'crash';
   }
   eliminate(reason) {
     if (this.state === 'out') return;

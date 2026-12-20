@@ -255,7 +255,7 @@ Bus.on('crash', (w, l, dv, res, cx, cy) => {
   } else {
     FX.hitstop = Math.max(FX.hitstop, (big ? 0.15 : 0.07) * K); FX.shake += (big ? 26 : 17) * K; FX.zoomKick = 0.06 * K;
     flash('#ff3b5c', 0.35 * K + 0.1);
-    if (!big) banner('HIT! ♥−1', w.name + (foe ? ' — 또 너냐!' : ' 에게 맞았다'), oc, 1.1);
+    if (!big) banner(res === 'safe' ? 'HIT! 하트 보호' : 'HIT! ♥−1', w.name + (foe ? ' — 또 너냐!' : ' 에게 맞았다'), oc, 1.1);
     sfx('crash', 0.9); sfx('hurt', 1); if (big) sfx('shatter', 1);
   }
 });

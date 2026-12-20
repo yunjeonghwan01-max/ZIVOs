@@ -3,7 +3,7 @@
 const assert = require('assert');
 const make = require('./sim-harness.js');
 const DT = 1 / 60;
-const base = () => { const g = make(); g.CFG.biomes = g.CFG.coins = false; g.CFG.surviveRank = 4; g.CFG.rankOut = true; g.CFG.finishHeal = 1; return g; };   // LAB 04와 같은 트랙 · 물리
+const base = () => { const g = make(); g.CFG.biomes = g.CFG.coins = false; g.CFG.surviveRank = 4; g.CFG.rankOut = true; g.CFG.finishHeal = 1; g.CFG.heartOnce = false; return g; };   // LAB 04와 같은 트랙 · 물리
 let pass = 0, fail = 0;
 function test(name, fn) {
   try { fn(); pass++; console.log('  ✔ ' + name); }
@@ -956,6 +956,18 @@ test('점프 추진: 화산 · 저중력에서 직접 점프하면 공중에서�
 test('순위 밖으로 하트를 잃으면 4초 동안 CRASH를 당하지 않고, 끝나면 다시 당한다 · 0이면 보호 없음', () => {
   const hit = (safe, wait) => { const { race, add } = lab({ rankSafe: safe, rankOut: false }), a = add('A', 0, 2400, { boostT: 99 }), p = add('P', 200, 900, { isPlayer: true }); assert(race.spare(p) && p.dur === p.maxDur - 1); p.invT -= wait; const d = p.dur; a.x = p.x - 40; a.y = p.y; a.vx = 2600; p.vx = 900; for (let i = 0; i < 20; i++) race.collide(); return p.dur < d; };
   assert(!hit(4, 0) && !hit(4, 3.9)); assert(hit(4, 4) && hit(0, 0));
+});
+
+test('라운드당 하트 최대 1개: CRASH 두 번 · CRASH 뒤 순위 밖도 −1 · 다음 라운드엔 다시 잃는다 · AI와 OFF는 그대로', () => {
+  const go = (on, isPlayer = true) => { const { race, add } = lab({ heartOnce: on, rankOut: false, finishHeal: 0, surviveRank: 5 }), a = add('A', 0, 2400), p = add('P', 200, 900, { isPlayer }); return { race, a, p }; };
+  const on = go(true), { race, a, p } = on;
+  assert(p.takeHit(a) === 'crash' && p.heartSafe && p.takeHit(a) === 'safe' && p.dur === 2 && p.state === 'derail');
+  const fin = idx => ({ idx, x: 1e6, from: 0, order: Array.from({ length: 6 }, (_, i) => ({ id: -i, q: i < 5 })) }); race.participants = () => 8;
+  race.crossFinish(fin(0), p, 1); assert(p.alive && p.dur === 2 && race.card[0].pos === 7 && race.card[0].hp === 0 && !p.heartSafe, '같은 라운드 순위 밖');
+  race.crossFinish(fin(1), p, 1); assert(p.dur === 1 && race.card[1].hp === -1 && !p.heartSafe, '순위로 잃어도 다음 라운드는 새로 센다');
+  assert(p.takeHit(a) === 'break' && p.dur === 0, '마지막 하트');
+  const last = go(true); last.p.dur = 2; last.p.takeHit(last.a); last.race.refill = () => {}; last.race.checkResolve(fin(0)); assert(last.p.alive && last.p.dur === 1 && last.p.nextFin === 1 && !last.p.heartSafe, '결승선을 못 넘고 순위가 확정된 경우');
+  for (const o of [go(false), go(true, false)]) { o.p.takeHit(o.a); o.p.takeHit(o.a); assert(o.p.dur === 1); }
 });
 
 // ---------- LAB 07 ----------

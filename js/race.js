@@ -298,11 +298,12 @@ class Race {
     return n;
   }
   // 순위 밖으로 들어왔다 → 계속 달리는가. 플레이어는 하트 1개로 버티고, 마지막 하트였다면 탈락
-  spare(r) {
+  spare(r, round = r.nextFin - 1) {          // round: 방금 끝난 라운드
     if (!r.isPlayer) return false;
     if (!CFG.rankElim || CFG.endless) return true;
     if (CFG.rankOut) return false;
-    r.dur--; r.hitFlash = 1;
+    if (CFG.heartOnce && r.hurtRound === round) return true;
+    r.dur--; r.hitFlash = 1; r.hurtRound = round;
     if (r.dur <= 0) return false;
     r.invT = Math.max(r.invT, CFG.rankSafe);
     return true;
@@ -318,7 +319,7 @@ class Race {
     // 생존 슬롯 = min(생존 순위, 이 결승선 참가자 수). 앞선 통과자가 슬롯을 다 채웠다면 이후 통과자는 탈락 확정
     const slots = Math.min(CFG.surviveRank, this.participants(f) + 1);
     const q = pos <= slots;
-    const d0 = r.dur, exempt = !q && this.spare(r);
+    const d0 = r.dur, exempt = !q && this.spare(r, f.idx);
     if (r.isPlayer) this.record(f, pos, r.dur < d0, !q && !exempt);
     f.order.push({ id: r.id, name: r.name, hue: r.hue, t: +(this.time - this.dt * (1 - frac)).toFixed(4), isPlayer: r.isPlayer, q, exempt });
     if (r.brain && r.brain.hid && r.brain.hid.chase) this.stats.hiddenEnd(r, pos, q, this);
@@ -335,7 +336,7 @@ class Race {
     const result = f.order.map((o, i) => ({ pos: i + 1, name: o.name, hue: o.hue, isPlayer: o.isPlayer, q: o.q, exempt: o.exempt }));
     rest.forEach((r, i) => {
       const pos = f.order.length + i + 1;
-      const d0 = r.dur, exempt = this.spare(r);
+      const d0 = r.dur, exempt = this.spare(r, f.idx);
       if (r.isPlayer) this.record(f, pos, r.dur < d0, !exempt);
       result.push({ pos, name: r.name, hue: r.hue, isPlayer: r.isPlayer, q: false, exempt, missM: +((f.x - r.x) / PX_PER_M).toFixed(1) });
       if (exempt) { r.nextFin = f.idx + 1; Bus.emit('finish', r, pos, false, f, true); }
