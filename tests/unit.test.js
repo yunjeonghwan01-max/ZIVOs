@@ -3,7 +3,7 @@
 const assert = require('assert');
 const make = require('./sim-harness.js');
 const DT = 1 / 60;
-const base = () => { const g = make(); g.CFG.biomes = g.CFG.coins = false; g.CFG.surviveRank = 4; g.CFG.rankOut = true; g.CFG.finishHeal = 1; g.CFG.heartOnce = false; return g; };   // LAB 04와 같은 트랙 · 물리
+const base = () => { const g = make(); g.CFG.biomes = g.CFG.coins = false; g.CFG.surviveRank = 4; g.CFG.rankOut = true; g.CFG.finishHeal = 1; g.CFG.heartOnce = false; g.CFG.perfectHold = 0; return g; };   // LAB 04와 같은 트랙 · 물리
 let pass = 0, fail = 0;
 function test(name, fn) {
   try { fn(); pass++; console.log('  ✔ ' + name); }
@@ -356,7 +356,7 @@ const run = (g, race, sec, each) => { for (let i = 0; i < sec * 60; i++) { if (e
 test('BASELINE: LAB 01 코드와 같은 Seed에서 같은 주행 (AI · 물리 보존)', () => {
   const old = require('../lab/race-01/tests/sim-harness.js'), out = [];
   for (const mk of [old, base]) {
-    const g = mk(); if (g.Config.applyPreset) g.Config.applyPreset('BASELINE'); g.CFG.endless = true;
+    const g = mk(); if (g.Config.applyPreset) g.Config.applyPreset('BASELINE'); g.CFG.endless = true; g.CFG.perfectHold = 0;
     const race = new g.Race(1201); run(g, race, 12, p => { p.holding = true; });
     out.push(race.racers.map(r => r.name + r.x.toFixed(3)).join());
   }
@@ -891,7 +891,7 @@ const hop = (mode, hold, over) => { const o = pad1(Object.assign({ ctlMode: mode
 
 // LAB 07은 화산 · ICE 앞부분을 바꿨으므로 초반에 그 둘이 없는 Seed로 비교한다
 test('CLASSIC = LAB 05와 완전히 같은 레이스 (같은 입력 · 100초) · AI도 그대로', () => {
-  const run = (mk, via) => { const g = mk(); Object.assign(g.CFG, { endless: true, surviveRank: 5 }, via ? { ctlMode: 'CLASSIC', spaceAir: 0, volAir: 0, finishHeal: 1 } : {}); const race = new g.Race(617), p = race.player, b = g.mulberry32(3), ctl = via && new g.Control(); let on = true, n = 0;
+  const run = (mk, via) => { const g = mk(); Object.assign(g.CFG, { endless: true, surviveRank: 5, perfectHold: 0 }, via ? { ctlMode: 'CLASSIC', spaceAir: 0, volAir: 0, finishHeal: 1 } : {}); const race = new g.Race(617), p = race.player, b = g.mulberry32(3), ctl = via && new g.Control(); let on = true, n = 0;
     for (let i = 0; i < 6000; i++) { if (--n < 0) { on = !on; n = b.int(5, 90); } if (b() < 0.01) p.jumpReq = 0.12; if (via) ctl.drive(p, DT, on, false, true); else p.holding = on; race.update(DT); } return race.racers.map(r => [r.name, r.x, r.y, r.dur, r.coins].join()).join('|'); };
   assert.strictEqual(run(make, true), run(require('../lab/race-05/tests/sim-harness.js'), false));
 });
@@ -968,6 +968,14 @@ test('라운드당 하트 최대 1개: CRASH 두 번 · CRASH 뒤 순위 밖도 
   assert(p.takeHit(a) === 'break' && p.dur === 0, '마지막 하트');
   const last = go(true); last.p.dur = 2; last.p.takeHit(last.a); last.race.refill = () => {}; last.race.checkResolve(fin(0)); assert(last.p.alive && last.p.dur === 1 && last.p.nextFin === 1 && !last.p.heartSafe, '결승선을 못 넘고 순위가 확정된 경우');
   for (const o of [go(false), go(true, false)]) { o.p.takeHit(o.a); o.p.takeHit(o.a); assert(o.p.dur === 1); }
+});
+
+test('연타 방지: 스페이스를 마구 눌러도 PERFECT가 나오지 않고, 꾹 눌렀다 떼면 나온다 · 0이면 예전처럼', () => {
+  const run = (hold, bot) => { const g = make(); Object.assign(g.CFG, { endless: true, perfectHold: hold, ctlMode: 'AUTO B' }); const race = new g.Race(11), p = race.player, c = new g.Control(); let t = 0, was = false, n = 0;
+    g.Bus.on('land', (r, q) => { if (r === p && q === 'perfect') n++; });
+    for (let i = 0; i < 60 * 40; i++) { const down = bot === 'mash' ? t % 0.1 < 0.05 : !p.grounded && p.airTime > 0.15 && !!p.pred && p.pred.t > 0.12; c.drive(p, DT, down, down && !was, false); was = down; race.update(DT); t += DT; }
+    return n; };
+  assert.strictEqual(run(0.15, 'mash'), 0); assert(run(0, 'mash') > 5, '예전 규칙에서는 연타로 PERFECT'); assert(run(0.15, 'hold') > 5);
 });
 
 // ---------- LAB 07 ----------

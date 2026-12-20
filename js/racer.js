@@ -185,7 +185,7 @@ class Racer {
     const E = this.env;
     let g = G * (this.fx.stun ? Math.max(1, E.g) : E.g);   // 스턴 중에는 저중력이어도 보통 속도로 떨어진다
     if (!this.grounded && this.airTime > 0.08) {
-      if (holding) { g *= 1.3; this.airHeld = true; this.charge = Math.min(1.5, this.charge + h); this.releaseT = -1; }
+      if (holding) { if (!this.airHeld || this.releaseT >= 0) this.holdT = 0; this.holdT += h; g *= 1.3; this.airHeld = true; this.charge = Math.min(1.5, this.charge + h); this.releaseT = -1; }
       else if (this.airHeld) { if (this.releaseT < 0) this.releaseT = 0; this.releaseT += h; }
     }
     let ax = 0, ay = g;
@@ -251,7 +251,7 @@ class Racer {
     } else { this.grounded = false; this.airTime += h; }
   }
 
-  resetAir() { this.airHeld = false; this.charge = 0; this.releaseT = -1; }
+  resetAir() { this.airHeld = false; this.charge = 0; this.releaseT = -1; this.holdT = 0; }   // holdT: 공중에서 마지막으로 누른 길이
 
   // 착지 판정 — 전시판과 같은 PERFECT/GREAT 규칙. 즉사 대신 감속 페널티.
   onLanding(impact, nx, ny, airT, holding) {
@@ -264,6 +264,7 @@ class Racer {
     const pw = CFG.perfectWin;
     if (this.airHeld) {
       if (holding) q = 'late';
+      else if (this.holdT < CFG.perfectHold) q = 'normal';          // 톡 친 것은 차지가 아니다 → 연타로 PERFECT가 나오지 않게
       else if (this.releaseT >= 0 && this.releaseT <= pw) q = 'perfect';
       else if (this.releaseT >= 0 && this.releaseT <= pw * 2.1) q = 'great';
       else q = 'early';

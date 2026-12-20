@@ -136,6 +136,7 @@ const CFG_SCHEMA = [
   { tab: 'CONTROL', key: 'jumpLandMul', adv: true, type: 'range', min: 0, max: 1, step: 0.05, def: 0.4, unit: '×', apply: 'live', label: '수동 점프 착지 보상', desc: '수동 점프로 뜬 짧은 체공(0.9초 미만)의 PERFECT/GREAT 가속 배수. 1.0이면 점프 연타가 최적 전략이 되기 쉽다.' },
   { tab: 'CONTROL', key: 'thrust', adv: true, type: 'range', min: 600, max: 2400, step: 50, def: 1300, unit: 'px/s²', apply: 'live', label: '기본 가속력', desc: '지상에서 누르고 있을 때 가속. 평지 최고속도 ≈ √(가속력 / 공기저항).' },
   { tab: 'CONTROL', key: 'perfectWin', adv: true, type: 'range', min: 0.05, max: 0.45, step: 0.01, def: 0.2, unit: 's', apply: 'live', label: 'PERFECT 판정 시간', desc: '떼고 나서 이 시간 안에 착지하면 PERFECT. GREAT는 이 값의 2.1배.' },
+  { tab: 'CONTROL', key: 'perfectHold', adv: true, type: 'range', min: 0, max: 0.5, step: 0.01, def: 0.15, unit: 's', apply: 'live', label: 'PERFECT 최소 누름', desc: '착지 전 마지막 누름이 이 시간 이상이어야 PERFECT · GREAT. 더 짧게 톡톡 치면 보상도 벌칙도 없는 보통 착지 (연타 방지). 0 = 끔.' },
   { tab: 'CONTROL', key: 'perfectMul', adv: true, type: 'range', min: 0, max: 2.5, step: 0.05, def: 1, unit: '×', apply: 'live', label: 'PERFECT 가속 보상', desc: '기본 보상 = 380 + 차지×420 + 연속×45 (px/s). 이 배수를 곱한다.' },
   { tab: 'CONTROL', key: 'failPenalty', adv: true, type: 'range', min: 0, max: 0.7, step: 0.05, def: 0.3, unit: '', apply: 'live', label: '착지 실패 감속', desc: '큰 점프에서 착지까지 누르고 있으면(LATE) 잃는 속도 비율. 즉사 없음. 너무 일찍 떼면 이 값의 60%.' },
 
