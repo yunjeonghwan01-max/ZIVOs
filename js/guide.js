@@ -5,15 +5,17 @@
 // =====================================================================
 const GUIDE = {
   nitro: { mark: '🔥', tip: '폭발적인 가속! 이때 앞사람을 들이받으면 CRASH.', more: '1.5초 동안 크게 빨라지고 공격력도 오른다.' },
-  bubble: { mark: '🫧', tip: '공격을 딱 한 번 막아 준다. 위험할 때 켜기.', more: '5초 안에 오는 CRASH · 미사일 · 소리폭탄 하나를 막고 터진다.' },
+  bubble: { mark: '🫧', tip: '공격을 딱 한 번 막아 준다. 위험할 때 켜기.', more: '5초 안에 오는 CRASH · 미사일 · 소리폭탄 · 모래주머니 하나를 막고 터진다.' },
   missile: { mark: '🚀', tip: '땅을 따라 달려가 맞은 상대를 크게 늦춘다.', more: '나를 향해 오면 점프로 넘을 수 있다.' },
   sound: { mark: '🎶', tip: '내 주변 모두를 공중으로 날려 버린다.', more: '원이 다 조여들면 터진다. 그 전에 원 밖으로 나가면 피한다.' },
   stealth: { mark: '👻', tip: '투명해져서 부딪히지 않고 지나간다. 조금 더 빨라진다.', more: '4초 동안 CRASH를 당하지 않는다. 미사일과 소리폭탄은 맞는다.' },
+  sand: { mark: '💰', tip: '뒤에 모래주머니를 떨어뜨려 추격자를 감속시킨다.', more: '처음 밟은 상대 한 명에게만 적용된다. 점프하거나 버블로 막자.' },
   ORIGINAL: { mark: '🌿', tip: '공중에서 꾹, 착지 직전에 떼면 PERFECT 가속!', more: '특별한 규칙 없이 점프와 착지로 겨룬다.' },
   CITY: { mark: '🏙️', tip: '빨간 감속 발판은 점프로 넘고, 파란 발판은 밟기.', more: '잘 넘으면 바로 가속 발판에 내려앉는다.' },
   SPACE: { mark: '🪐', tip: '중력이 약한 곳에서는 점프! 나는 동안 계속 빨라진다.', more: '중력이 강한 곳은 몸이 무거워져 땅에서 겨룬다.' },
   VOLCANO: { mark: '🌋', tip: '붉은 분화구는 점프, 검은 분화구는 그대로 달리기.', more: '붉은 곳은 슈퍼점프 + 가속, 검은 곳에서 뛰면 폭발해 잠깐 멈춘다.' },
   SKY: { mark: '☁️', tip: '높이 솟은 뒤 결승선까지 쭉 내리막!', more: '내려오는 동안 붙은 속도로 순위를 뒤집자.' },
+  DESERT: { mark: '🏜️', tip: '갈라진 땅을 점프로 넘어 파란 가속 발판에 착지!', more: '떨어지면 유적 우회로로 간다. 빨간 발판을 뛰어넘으면 격차를 줄일 수 있다.' },
   OCEAN: { mark: '🌊', tip: '점프로 해류를 타고 흰 거품에서 다시 점프!', more: '세 번까지 더 빨라져요. 놓치면 도로에서 다시 도전하세요.' },
   ICE: { mark: '❄️', tip: '가속은 약하지만 한번 붙은 속도가 오래 간다.', more: '내리막과 PERFECT로 속도를 벌어 미끄러지자.' },
 };
@@ -77,6 +79,17 @@ const GUIDE_ART = {
     guideWord(g, 'JUMP', w * 0.28, h * 0.22, h * 0.13, '#ffd84a'); guideWord(g, '✕', w * 0.7, h * 0.3, h * 0.17, '#ff3b5c'); return [w * (u * 1.1 - 0.05), hop(0.28, 0.56, 0.5)];
   },
   SKY(g, u, t, w, h, G, r, hop, ground) { const x = w * u * 1.05; return [x, ground(Math.min(x, w)) - r]; },
+  sand(g, u, t, w, h, G, r, hop) {
+    drawItemIcon(g, 'sand', w * 0.48, G - r, r, t);
+    return [w * u, hop(0.24, 0.72, 0.45)];
+  },
+  DESERT(g, u, t, w, h, G, r, hop) {
+    g.fillStyle = '#271c39'; g.fillRect(w * 0.33, G, w * 0.22, h - G);
+    g.fillStyle = '#048ae9'; g.fillRect(w * 0.56, G, w * 0.32, h * 0.13);
+    guideWord(g, '▲', w * 0.25, G - r * 3, r * 1.4, '#fff');
+    guideWord(g, '›››', w * 0.72, G + r * 0.4, r * 1.5, '#6affee');
+    return [w * u, hop(0.22, 0.68, 0.45)];
+  },
   OCEAN(g, u, t, w, h, G, r, hop) {
     const y = G - h * 0.29;
     g.fillStyle = '#43fff0';

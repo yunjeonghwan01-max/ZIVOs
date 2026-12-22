@@ -160,7 +160,7 @@ function drawTerrain(T, vb, hue, world) {          // world: 바이옴이 켜져
   for (let k = 0; k <= 6; k++) { const x = vb.l + (vb.r - vb.l) * k / 6; gr.addColorStop(k / 6, `hsl(${(gh + Math.sin(x * 0.0015) * 20 + 360) % 360},55%,${72 + Math.sin(x * 0.0021) * 4}%)`); }
   const B = world.env;
   ctx.fillStyle = B ? groundGrad(world, vb, 'top') : gr; ctx.fill(fill);
-  if (B) { const d = ctx.createLinearGradient(0, minY, 0, Math.max(minY + 700, Math.min(bottom, vb.b))), c = BIOME_LOOK[B.zoneAt((vb.l + vb.r) / 2).biome].low; d.addColorStop(0, css(c, 0)); d.addColorStop(1, css(c, 0.95)); ctx.fillStyle = d; ctx.fill(fill); }
+  if (B) { const d = ctx.createLinearGradient(0, minY, 0, Math.max(minY + 700, Math.min(bottom, vb.b))), c = roadColor(B.zoneAt((vb.l + vb.r) / 2).biome, 'low'); d.addColorStop(0, css(c, 0)); d.addColorStop(1, css(c, 0.95)); ctx.fillStyle = d; ctx.fill(fill); }
   ctx.save(); ctx.clip(fill);
   ctx.fillStyle = B ? 'rgba(255,255,255,0.13)' : 'rgba(255,255,255,0.2)';
   const sw = 180, k0 = Math.floor((vb.l - 600) / sw), k1 = Math.ceil(vb.r / sw);
@@ -193,11 +193,11 @@ const PAD_LOOK = {
   slow:  ['#691338', '#ed264c', '#ff9160', -1],
   jump:  ['#54219c', '#d639d9', '#ff9aea', 0],
 };
-function drawPads(world, vb, playerId) {
-  const T = world.terrain, t = View.time;
-  for (const pd of world.pads) {
+function drawPads(world, vb, playerId, ruin) {
+  const T = ruin ? ruin.terrain : world.terrain, t = View.time;
+  for (const pd of ruin ? ruin.pads : world.pads) {
     const {x1:a, x2:b, type} = pd;
-    if (b < vb.l - 40 || a > vb.r + 240 || (type === 'slow' && !CFG.gimCity)) continue;
+    if (b < vb.l - 40 || a > vb.r + 240 || (type === 'slow' && !pd.ruin && !CFG.gimCity)) continue;
     const [ink, mid, light, dir] = PAD_LOOK[type];
     const used = pd.used.has(playerId), width = b-a;
     const depth = 56, count = Math.max(2, Math.round(width / 53));
@@ -471,7 +471,7 @@ function drawHat(r, cx, cy, rr) {
   ctx.restore();
 }
 function drawRacer(r, race, focus, visible) {
-  const T = race.world.terrain, vis = racerVisual(r);
+  const T = r.road(race.world), vis = racerVisual(r);
   if (vis.alpha <= 0.01) return;
   const sp = r.speed, spk = coreSpk(sp), sp2 = spk * spk;
   const path = ballPath(r, vis.scale, vis.lift, T);
@@ -690,17 +690,19 @@ function renderWorld(race) {
   const vb = View.bounds();
   const W0 = race.world;
   drawStands(W0, vb);
-  drawTerrain(W0.terrain, vb, hue, W0);
-  drawPads(W0, vb, race.player.id);
-  drawZones(W0, vb, race.player);
-  drawSigns(W0, vb);
+  drawTerrain(f.road(W0), vb, hue, W0);
+  drawPads(W0, vb, f.id, f.ruin);
+  if (!f.ruin) {
+    drawZones(W0, vb, f);
+    drawSigns(W0, vb);
+  }
   drawFinish(W0, vb, race);
   drawFinishFloor(W0, vb);
   drawCubes(race, vb);
-  drawCoins(race, vb);
+  if (!f.ruin) drawCoins(race, vb);
   // 그리기 순서: 탈선(뒤 레인) → 다른 레이서 → 플레이어 (어떤 상황에서도 맨 위)
   updateHats(race);
-  const vis = race.racers.filter(r => r.x > vb.l - 200 && r.x < vb.r + 200);
+  const vis = race.racers.filter(r => r.ruin === f.ruin && r.x > vb.l - 200 && r.x < vb.r + 200);
   vis.sort((a, b) => (a.isPlayer - b.isPlayer) || ((b.state === 'derail') - (a.state === 'derail')));
   for (const r of vis) drawTrail(r);
   for (const r of vis) if (r.slip > 0.15 && r.state === 'race') drawSlip(r);
@@ -710,7 +712,7 @@ function renderWorld(race) {
   drawCasts(vis, race); drawMissiles(race, vb); drawBooms(); drawNotes();
   drawParticles();
   drawTags(vis, race);
-  if (race.player.alive) drawCue(race.player, W0.terrain);
+  if (race.player.alive) drawCue(race.player, f.road(W0));
   drawCallouts();
   if (CFG.debug) drawDebugWorld(race);
   ctx.restore();

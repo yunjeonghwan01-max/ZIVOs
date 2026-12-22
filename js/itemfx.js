@@ -71,6 +71,12 @@ function drawItemIcon(g, id, x, y, s, t = 0) {
     for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 + t * 5, rr = s * (i % 2 ? 0.13 : 0.3); g.lineTo(s * 0.9 + Math.cos(a) * rr, -s * 0.74 + Math.sin(a) * rr); }
     g.closePath(); g.fill(); g.stroke();
     g.translate(-s * 0.1, s * 0.16); drawNote(g, s * 0.5, '#ffffff', true);
+  } else if (id === 'sand') {
+    g.scale(s, s); g.lineWidth = 0.12;
+    const sack = new Path2D('M-.32 -.42 L-.55 -.96 L-.08 -.82 L.45 -1 L.26 -.42 C1.35 .48 .91 .91 0 .91 C-.95 .91 -1.23 .46 -.32 -.42Z');
+    g.fillStyle = '#ffbc48'; g.fill(sack); g.stroke(sack);
+    g.fillStyle = '#ffef96'; g.fill(new Path2D('M-.68 .4 Q-.6 -.15 -.19 -.26 Q-.46 .16 -.39 .51Z'));
+    g.fillStyle = '#853a26'; g.fill(new Path2D('M-.44 -.53 H.41 V-.31 H-.44Z M-.22 .62 L.17 -.06 L.56 .62Z'));
   } else if (id === 'stealth') {
     ghostPath(g, s * 0.92, t); g.fillStyle = '#dfe6ff'; g.fill(); g.stroke();
     g.fillStyle = INK; for (const d of [-1, 1]) { g.beginPath(); g.ellipse(d * s * 0.27 + s * 0.08, -s * 0.15, s * 0.12, s * 0.2, 0, 0, TAU); g.fill(); }
@@ -99,7 +105,7 @@ function prismStar(x,y,w,h,col) {
   ctx.fillStyle=col;ctx.fill();
 }
 function drawCubes(race, vb) {
-  const T=race.world.terrain, t=View.time, p=race.player;
+  const T=race.player.road(race.world), t=View.time, p=race.player;
   const k=itemZs(1,1.55), alpha=p.bag.length>=BAG_MAX?.39:1;
   for(const group of race.items.groups) for(const gate of group.list){
     const x=gate.x;
@@ -183,7 +189,7 @@ function drawSoundRange(r, y, t) {
 }
 // 미사일 예고: 바닥에 앞으로 흐르는 화살표 = 로켓이 지나갈 길
 function drawAim(r, race) {
-  const T = race.world.terrain, k = r.cast.t / r.cast.T, z = itemZs(1, 1.5);
+  const T = r.road(race.world), k = r.cast.t / r.cast.T, z = itemZs(1, 1.5);
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (let i = 0; i < 9; i++) {
     const x = r.x + (110 + i * 105 + (View.time * 420) % 105) * z;
@@ -259,7 +265,7 @@ function drawCast(r, race, t, z) {
   if (r.cast.id === 'missile') {                     // 로켓이 등에서 솟아올라 앞으로 눕는다. 발사 직전에는 떨린다
     const up = smooth(clamp(k * 2.4, 0, 1)), tip = smooth(clamp((k - 0.3) / 0.5, 0, 1)), sh = k > 0.6 ? (k - 0.6) * 14 : 0;
     ctx.save(); ctx.translate(Math.sin(t * 90) * sh + lerp(-R * 0.3, R * 0.5, tip), -R * lerp(0.2, 1.75, up) * Math.max(1, z * 0.85));
-    ctx.rotate(lerp(-Math.PI / 2, Math.atan(race.world.terrain.slopeAt(r.x)), tip)); drawRocket(ctx, 25 * z * (0.5 + 0.5 * up), t, k > 0.55 ? (k - 0.55) * 1.6 : 0); ctx.restore();
+    ctx.rotate(lerp(-Math.PI / 2, Math.atan(r.road(race.world).slopeAt(r.x)), tip)); drawRocket(ctx, 25 * z * (0.5 + 0.5 * up), t, k > 0.55 ? (k - 0.55) * 1.6 : 0); ctx.restore();
   } else if (r.cast.id === 'sound') {                // 스피커가 박자마다 부푼다
     const q = 1 - (k * 4) % 1, w = 27 * z * (1 + 0.28 * q);
     ctx.save(); ctx.translate(0, -R * 1.15 - w); ctx.rotate(Math.sin(k * 4 * Math.PI) * 0.13); ctx.strokeStyle = INK; ctx.lineWidth = 4 * z;
@@ -272,8 +278,12 @@ function drawCast(r, race, t, z) {
 
 // ---------------- 투사체 · 폭발 · 음표 ----------------
 function drawMissiles(race, vb) {
-  const T = race.world.terrain, z = itemZs(1, 1.5);
-  for (const m of race.items.missiles) {
+  const T = race.player.road(race.world), z = itemZs(1, 1.5);
+  for (const q of race.items.sand) {
+    if (q.ruin === race.player.ruin && q.x >= vb.l - 60 && q.x <= vb.r + 60)
+      drawItemIcon(ctx, 'sand', q.x, T.heightAt(q.x) - 35, 39, View.time);
+  }
+  for (const m of race.items.missiles) { if (m.ruin != race.player.ruin) continue;
     if (m.x < vb.l - 200 || m.x > vb.r + 200) continue;
     ctx.save(); ctx.translate(m.x, m.y - 5 * z); ctx.rotate(Math.atan(T.slopeAt(m.x)) + Math.sin(View.time * 34) * 0.05); ctx.scale(1.12, 1); drawRocket(ctx, 30 * z, View.time, 1.15); ctx.restore();
   }
@@ -314,7 +324,7 @@ function updateItemFX(race, dt) {
     if (r.fx.nitro && Math.random() < dt * 90) { const f = r.forwardDir(); spawnP({ x: r.x - f.x * R * 2.4, y: r.y - f.y * R * 2.4, vx: r.vx * 0.35 - f.x * 300, vy: r.vy * 0.35 + rand(-150, 150), life: rand(0.2, 0.5), size: rand(4, 9), col: pick(['#ff7a1f', '#ffd23c']), type: 'spark', drag: 2 }); }
     if (r.fx.slow && Math.random() < dt * 30) spawnP({ x: r.x + rand(-12, 12), y: r.y - R, vx: r.vx * 0.5, vy: rand(-200, -80), life: rand(0.3, 0.7), size: rand(8, 15), col: '#4a4058', type: 'shard', drag: 3 });
   }
-  for (const m of race.items.missiles) if (View.visible(m.x, m.y, 300) && Math.random() < dt * 80) spawnP({ x: m.x - 40, y: m.y, vx: m.v * 0.25, vy: rand(-180, 20), life: rand(0.2, 0.5), size: rand(3, 8), col: pick(['#ff7a1f', '#ffd23c', '#fff']), type: 'spark', g: 500, drag: 2 });
+  for (const m of race.items.missiles) if (m.ruin == race.player.ruin && View.visible(m.x, m.y, 300) && Math.random() < dt * 80) spawnP({ x: m.x - 40, y: m.y, vx: m.v * 0.25, vy: rand(-180, 20), life: rand(0.2, 0.5), size: rand(3, 8), col: pick(['#ff7a1f', '#ffd23c', '#fff']), type: 'spark', g: 500, drag: 2 });
 }
 
 // ---------------- 사건 → 연출 · 소리 ----------------
@@ -354,7 +364,11 @@ Bus.on('block', (r, by, kind) => {
   sfx('bubblePop', v, true); wave(r.x, r.y, '#7ff0ff', 1500, 16); wave(r.x, r.y, '#ff9df0', 1000, 10);
   burst(r.x, r.y, 34, { min: 300, max: 1100, cols: ['#a9f0ff', '#fff', '#ff9df0'], type: 'star', size: 9, life: 0.7, vx: r.vx * 0.8 });
   callout(r.x, r.y - R * 3.2, 'BLOCK!', '#7ff0ff', 34, 1);
-  if (r.isPlayer) { banner('BLOCK!', by.name + '의 ' + ({ crash: 'CRASH', missile: '미사일', sound: '소리폭탄' })[kind] + ' 방어', '#7ff0ff', 1); FX.shake += 8; FX.hitstop = Math.max(FX.hitstop, 0.05); buzz(40); }
+  if (r.isPlayer) { banner('BLOCK!', by.name + '의 ' + ({ crash: 'CRASH', missile: '미사일', sound: '소리폭탄', sand: '모래주머니' })[kind] + ' 방어', '#7ff0ff', 1); FX.shake += 8; FX.hitstop = Math.max(FX.hitstop, 0.05); buzz(40); }
+});
+Bus.on('sandHit', o => {
+  burst(o.x, o.y, 24, { min: 100, max: 550, cols: ['#ffbc48', '#fff6bc'], size: 10, life: 0.4 });
+  if (o.isPlayer) { pop('모래주머니!', '#ffbc48', 28); sfx('slow', 1); }
 });
 Bus.on('missileEnd', m => burst(m.x, m.y, 10, { min: 100, max: 400, cols: ['#fff', '#ffd23c'], size: 5, life: 0.4 }));
 Bus.on('itemHit', (w, o) => {
@@ -385,9 +399,9 @@ Bus.on('boom', (r, rad, hits) => {
 function itemThreats(race) {
   const p = race.player, L = []; if (!CFG.items || !p.alive || p.shielded || race.phase !== 'run') return L;
   const reach = (x, v) => Math.max(0, p.x - x - R - MISSILE_R) / Math.max(200, v - p.vx);
-  for (const m of race.items.missiles) { const t = reach(m.x, m.v); if (m.owner !== p && m.x < p.x && t < CFG.missileLife - m.t) L.push({ kind: 'missile', by: m.owner, x: m.x, y: m.y, t, T: 1.2 }); }
+  for (const m of race.items.missiles) { if (m.ruin != race.player.ruin) continue; const t = reach(m.x, m.v); if (m.owner !== p && m.x < p.x && t < CFG.missileLife - m.t) L.push({ kind: 'missile', by: m.owner, x: m.x, y: m.y, t, T: 1.2 }); }
   for (const o of race.racers) {
-    if (o === p || !o.alive || !o.cast) continue;
+    if (o === p || o.ruin !== p.ruin || !o.alive || !o.cast) continue;
     const left = o.cast.T - o.cast.t;
     if (o.cast.id === 'missile' && o.x < p.x && p.x - o.x < 70 * PX_PER_M && ItemAI.firstAhead(o, race) === p) L.push({ kind: 'aim', by: o, x: o.x, y: o.y, t: left + reach(o.x, Math.max(2400, o.vx + 1100) * CFG.missileSpd), T: 2 });
     if (o.cast.id === 'sound' && Math.hypot(o.x - p.x, o.y - p.y) < CFG.soundRad * PX_PER_M + R) L.push({ kind: 'sound', by: o, x: o.x, y: o.y, t: left, T: o.cast.T });

@@ -5,11 +5,11 @@
 //  → 플레이어가 먼저 넘어가도 뒤에 있는 AI는 아직 이전 바이옴을 달린다.
 //  CFG.biomes 가 꺼져 있으면 이 파일은 아무것도 바꾸지 않는다 (LAB 04와 같은 레이스).
 // =====================================================================
-const BIOMES = ['ORIGINAL', 'CITY', 'SPACE', 'VOLCANO', 'SKY', 'ICE', 'OCEAN'];
+const BIOMES = ['ORIGINAL', 'CITY', 'SPACE', 'VOLCANO', 'SKY', 'ICE', 'OCEAN', 'DESERT'];
 const ENTRY = 900;      // 결승선을 넘은 뒤 새 물리가 다 켜지기까지(px)
 const GRAV_RAMP = 700;  // 중력 구간 양 끝에서 서서히 바뀌는 길이(px)
 
-// ---------- 순서: R1 ORIGINAL → 나머지 6개 셔플 → 7개 재셔플 (연속 중복 없음) ----------
+// ---------- 순서: R1 ORIGINAL → 나머지 7개 셔플 → 8개 재셔플 (연속 중복 없음) ----------
 class BiomePlan {
   constructor(seed, first) { this.rng = mulberry32(seed ^ 0x6b10e5); this.chosen = !!first; this.first = first || 'ORIGINAL'; this.seq = [this.first]; this.picked = {}; }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = this.rng.int(0, i); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -116,6 +116,11 @@ class BiomeGen extends TrackGen {
     const z = this.zone;
     if (!z.begun) { z.begun = true; if (z.biome === 'SKY') { this.ascent(z); return; } if (z.biome === 'VOLCANO' && !this.craterId) { this.hotCrater(); return; } if (z.biome === 'ICE') { this.iceEntry(); return; } }   // 붉은 분화구를 먼저 만난다
     if (this.nextFin - this.x < FIN_APPROACH) { this.finishStraight(); return; }
+    if (z.biome === 'DESERT') {
+      if (this.nextFin - this.x < 15800) this.dune();
+      else this.sandBridge(z);
+      return;
+    }
     if (z.biome === 'OCEAN') { this.swell(z); return; }
     if (z.biome === 'SPACE') { this.spaceNext(z); return; }
     const table = z.biome === 'ORIGINAL' ? (this.table === TRACK_PRESETS.MIXED ? ORIGINAL_TABLE : this.table) : BIOME_TABLE[z.biome];
@@ -197,6 +202,43 @@ class BiomeGen extends TrackGen {
   curve() { for (let i = this.ri(2, 3); i > 0; i--) { this.seg(this.r(600, 900), this.r(0.6, 0.9)); this.hold(this.r(200, 500)); this.seg(this.r(700, 1000), this.r(0.06, 0.16)); } }
   skyPads() { this.seg(300, 0.22); const a = this.x; for (let i = 0; i < 2; i++) this.pad(a + 200 + i * 1100, a + 370 + i * 1100, 'speed'); this.hold(2600); }
 
+  dune() {
+    this.seg(400, 0.035);
+    this.wave(this.ri(280, 370) * STEP, this.r(130, 240), 0.035);
+  }
+
+  // 두 길의 x는 같은 순위 좌표다. 지하 쪽만 더 깊고 굽은 별도 높이맵을 쓴다.
+  sandBridge(z) {
+    if (!z.traps) z.traps = [];
+    this.seg(400, 0.035);
+    this.wave(this.ri(210, 270) * STEP, this.r(70, 120), 0.035);
+    this.hold(1700);
+    const x1 = this.x, x2 = x1 + 10300;
+    this.mark(x1 - 580);
+    this.pad(x1 + 400, x1 + 1690, 'speed');
+    this.wave(3400, 75, 0.035);
+    this.wave(3800, 145, 0.035);
+    this.hold(3100);
+    const terrain = new Terrain();
+    terrain.env = this.w.env;
+    terrain.offset = (x1 - 2500) / STEP;
+    const trap = { x1, x2, terrain, pads: [] };
+    const depth = this.r(565, 650);
+    for (let x = x1 - 2500; x <= x2 + 3500; x += STEP) {
+      const u = x - x1;
+      const exit = smooth(clamp((u - 7240) / 3060, 0, 1));
+      const floor = this.gy(x1) + u * 0.035;
+      const waves = u > 0 && u < 7200 ? 115 * (1 - Math.cos(TAU * u / 3600)) : 0;
+      terrain.push(floor + (1 - exit) * depth + waves);
+    }
+    for (const d of [2550, 4850, 7050]) {
+      const x = x1 + d + this.ri(-12, 12) * STEP;
+      trap.pads.push({ x1: x, x2: x + 350, type: 'slow', used: new Set(), ruin: true });
+    }
+    z.traps.push(trap);
+    this.hold(900);
+  }
+
   // OCEAN: 세 굽이마다 낮은 파도로 돌아와 다음 연속 점프를 준비한다.
   swell(z) {
     if (!z.currents) z.currents = [];
@@ -224,9 +266,33 @@ class BiomeGen extends TrackGen {
 // ---------- AI: 사람이 앞을 보고 아는 것만 쓴다 (발판 · 분화구의 위치와 종류) ----------
 // 돌려주는 값: 0 평소대로 · 1 지금은 점프를 아낀다 · 2 지금 뛴다
 const BiomeAI = {
+  // 0 = 평소 주행, 1 = 지상 유지, 2 = 지금 점프. 한 장애물에 한 번만 판단한다.
+  traps(b, r, race, rng, sk) {
+    const ahead = r.vx * 0.95;
+    const sand = !r.fx.bubble && race.items.sand.find(q => q.owner !== r && q.ruin === r.ruin && q.x > r.x && q.x - r.x < ahead);
+    if (sand) {
+      if (b.sand !== sand) {
+        b.sand = sand;
+        b.dodgeSand = rng() < 0.18 + 0.48 * sk + 0.25 * b.p.evade;
+      }
+      if (b.dodgeSand) return sand.x - r.x < r.vx * 0.26 ? 2 : 1;
+    }
+    const z = race.world.env && race.world.env.zoneAt(r.x);
+    if (!z || !z.traps) return 0;
+    const hazards = r.ruin ? r.ruin.pads : z.traps;
+    const hazard = hazards.find(q => q.x1 > r.x && q.x1 - r.x < Math.max(2300, ahead));
+    if (!hazard) return 1;
+    if (b.hazard !== hazard) {
+      b.hazard = hazard;
+      b.avoid = rng() < lerp(0.28, 0.94, sk);
+      b.takeoff = rng.range(0.19, 0.36);
+    }
+    return b.avoid && hazard.x1 - r.x <= r.vx * b.takeoff ? 2 : 1;
+  },
   ground(b, r, race) {
     const w = race.world, rng = b.r2, sk = b.sk, ahead = r.vx * 0.95;
-    if (!w.zones) return 0;
+    const trap = this.traps(b, r, race, rng, sk);
+    if (trap || !w.zones) return trap;
     const flow = currentAhead(w.env.zoneAt(r.x), r);
     if (flow && flow.x1 - r.x < 3200) {
       if (b.flow !== flow || b.flowFrom !== r.current) {

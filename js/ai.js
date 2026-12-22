@@ -59,7 +59,7 @@ class AIBrain {
     // ---- 공중: 착지 타이밍 ----
     if (r.airTime < 0.06) { r.holding = false; return; }
     if (!this.plan) {
-      const p0 = r.predictLanding(race.world.terrain, 1.3);
+      const p0 = r.predictLanding(r.road(race.world), 1.3);
       const total = r.airTime + (p0 ? p0.t : 2);
       const sigma = lerp(0.17, 0.035, sk);
       const goPerfect = total > MIN_AIR + 0.12 && rng() < this.p.commit * lerp(0.55, 1, sk);
@@ -84,9 +84,14 @@ class AIBrain {
   jumpLogic(r, race, dt, sk) {
     if (!CFG.manualJump || !CFG.aiJump || r.jumpCd > 0 || r.state !== 'race') return;
     const rng = this.rng;
+    const action = BiomeAI.traps(this, r, race, rng, sk);
+    if (action) {
+      if (action === 2) { r.jumpReq = 0.12; this.mode = 'gimmick'; }
+      return;
+    }
     // 1) 회피: 뒤에서 나를 부술 수 있는 속도로 다가오는 개체를 뛰어넘는다
     for (const o of race.racers) {
-      if (o === r || !o.alive || o.shielded || r.ghostT > 0) continue;
+      if (o === r || o.ruin !== r.ruin || !o.alive || o.shielded || r.ghostT > 0) continue;
       if (!CFG.aiVsAi && !o.isPlayer) continue;
       const gap = r.x - o.x, closing = o.vx - r.vx;
       if (gap <= 0 || gap > 900 || closing < 60 || !race.canCrash(o, r)) continue;
@@ -101,7 +106,7 @@ class AIBrain {
     this.hopCd -= dt;
     if (this.hopCd <= 0) {
       this.hopCd = rng.range(0.6, 2.2);
-      const T = race.world.terrain, ahead = r.x + clamp(r.vx * 0.12, 60, 300);
+      const T = r.road(race.world), ahead = r.x + clamp(r.vx * 0.12, 60, 300);
       const crest = T.slopeAt(ahead) - T.slopeAt(r.x) > 0.25;  // 앞이 갑자기 내리막
       const p = this.p.jumpy * (crest ? 0.9 : 0.12);
       if (rng() < p) { r.jumpReq = 0.08; this.mode = 'hop'; }

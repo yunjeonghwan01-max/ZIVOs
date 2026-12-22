@@ -7,7 +7,7 @@
 // =====================================================================
 const COMBOS = { missile: ['nitro'], stealth: ['sound', 'nitro'], bubble: ['nitro'], sound: ['nitro'] };  // 앞 아이템 → 이어 쓸 아이템
 const LV_COMBO = [0.4, 0.65, 0.9, 0.95];       // 행동 수준 LV.1~4별 조합 시도 확률
-const isAttack = id => id === 'missile' || id === 'sound';
+const isAttack = id => id === 'missile' || id === 'sound' || id === 'sand';
 
 class ItemMind {
   constructor(r) {
@@ -53,19 +53,19 @@ const ItemAI = {
         if (m.rng() < lerp(0.35, 0.85, b.sk) + sharp) m.alarms.push({ kind, src, key, at: t + this.react(r, m) });
       };
       for (const o of race.racers) {
-        if (o === r || !o.alive || !o.cast) continue;
+        if (o === r || o.ruin !== r.ruin || !o.alive || !o.cast) continue;
         const g = (r.x - o.x) / M;
         if (o.cast.id === 'missile' && g > 0 && g < 50 && this.firstAhead(o, race) === r) spot(o.cast, 'aim', o);
         if (o.cast.id === 'sound' && Math.abs(g) < CFG.soundRad * 1.05) spot(o.cast, 'sound', o);
       }
-      for (const q of I.missiles) if (q.owner !== r && q.x < r.x && r.x - q.x < 70 * M) spot(q, 'missile', q.owner);
+      for (const q of I.missiles) if (q.ruin == r.ruin && q.owner !== r && q.x < r.x && r.x - q.x < 70 * M) spot(q, 'missile', q.owner);
       const th = r.bag.length && b.threat(r, race);
       if (th && t - (m.crashSeen.get(th.o.id) || -9) > 3) { m.crashSeen.set(th.o.id, t); spot({}, 'crash', th.o); }
     }
     for (let i = m.alarms.length - 1; i >= 0; i--) {
       const a = m.alarms[i]; if (t < a.at) continue;
       const has = id => r.bag.includes(id) && !r.fx[id] && !r.cast;
-      if (t > a.at + 1.5 || r.fx.bubble || a.key.dead || (a.kind === 'aim' || a.kind === 'sound') && a.src.cast !== a.key) { m.alarms.splice(i, 1); continue; }
+      if ((a.kind === 'missile' ? a.key.ruin : a.src.ruin) != r.ruin || t > a.at + 1.5 || r.fx.bubble || a.key.dead || (a.kind === 'aim' || a.kind === 'sound') && a.src.cast !== a.key) { m.alarms.splice(i, 1); continue; }
       const id = has('bubble') ? 'bubble' : a.kind === 'crash' && has('stealth') ? 'stealth' : null;
       if (id) { m.queue = { id, t: 0, why: 'guard', force: true }; m.follow = null; m.alarms.splice(i, 1); continue; }
       if (a.kind !== 'missile') { m.alarms.splice(i, 1); continue; }
@@ -77,13 +77,13 @@ const ItemAI = {
     }
   },
   // o가 미사일을 쏘면 맞을 개체 (지금 바닥에 있는 가장 가까운 앞)
-  firstAhead(o, race) { let f = null; for (const q of race.racers) if (q.x > o.x && race.items.hittable(q, o) && (!f || q.x < f.x)) f = q; return f; },
+  firstAhead(o, race) { let f = null; for (const q of race.racers) if (q.ruin === o.ruin && q.x > o.x && race.items.hittable(q, o) && (!f || q.x < f.x)) f = q; return f; },
 
   // 내 미사일에 맞아 느려진 상대 → 몸으로 들이받으러 간다 (기존 strike 행동을 그대로 쓴다)
   hunt(r, race, m) {
     if (CFG.aiModel === 'LAB01') return;
     for (const o of race.racers) {
-      if (o.slowBy !== r.id || m.hunted === o.slowAt || race.time - o.slowAt > 1 || race.time - o.slowAt < 0.15) continue;
+      if (o.ruin !== r.ruin || o.slowBy !== r.id || m.hunted === o.slowAt || race.time - o.slowAt > 1 || race.time - o.slowAt < 0.15) continue;
       m.hunted = o.slowAt;
       const b = r.brain, g = (o.x - r.x) / M;
       if (g < 2 || g > 45 || m.rng() > (0.45 + 0.6 * b.p.aggro) * Math.min(1.3, CFG.aggr) + (m.follow ? 0.3 : 0) || !b.canTarget(o, r, race)) continue;
@@ -104,8 +104,8 @@ const ItemAI = {
     if (!I.canUse(r)) return;
     const t = race.time; m.last = { id: q.id, why: q.why, t }; I.use(r);
     I.aims = I.aims.filter(a => t - a.t < 6);
-    if (q.id === 'missile' && q.target) I.aims.push({ id: q.target.id, by: r.id, t });
-    if (q.id === 'sound') for (const o of race.racers) if (o !== r && o.alive && Math.abs(o.x - r.x) < CFG.soundRad * M) I.aims.push({ id: o.id, by: r.id, t });
+    if ((q.id === 'missile' || q.id === 'sand') && q.target) I.aims.push({ id: q.target.id, by: r.id, t });
+    if (q.id === 'sound') for (const o of race.racers) if (o !== r && o.ruin === r.ruin && o.alive && Math.abs(o.x - r.x) < CFG.soundRad * M) I.aims.push({ id: o.id, by: r.id, t });
     if (q.combo) race.stats.itemCombo(r, q.combo);
     if (q.next) m.follow = { from: q.id, id: q.next, t, target: q.target };
   },
@@ -113,6 +113,8 @@ const ItemAI = {
     const o = q.target;
     if (q.id === 'sound') return this.score.sound(r, race, this.look(r, race)).v > 0.2;
     if (!o) return true;
+    if (o.ruin !== r.ruin) return false;
+    if (q.id === 'sand') return o.x < r.x - 130 && r.x - o.x < 55 * M && this.open(o, r, race) && race.items.hittable(o, r);
     const g = (o.x - r.x) / M;
     return race.items.hittable(o, r) && g > 0.5 && g < 70 && (q.id !== 'missile' || this.open(o, r, race));
   },
@@ -135,7 +137,7 @@ const ItemAI = {
   look(r, race) {
     const b = r.brain, list = []; let ahead = null, behind = null, crowd = 0;
     for (const o of race.racers) {
-      if (o === r || !o.alive) continue;
+      if (o === r || o.ruin !== r.ruin || !o.alive) continue;
       const s = b.seen(o, r), q = { o, s, g: s.gap / M, dv: (s.vx - r.vx) * KMH, hit: !o.shielded };
       if (Math.abs(q.g) > 80) continue;
       list.push(q); if (Math.abs(q.g) < 12) crowd++;
@@ -170,8 +172,13 @@ const ItemAI = {
       if (S.spr && !S.spr.out && near) v = Math.max(v, 0.75);
       return { v, why: S.spr ? 'defend' : 'careful' };
     },
+    sand(r, race, S) {
+      const q = S.behind;
+      if (!q || q.g >= -5 || q.g < -50 || !race.items.hittable(q.o, r) || !ItemAI.open(q.o, r, race)) return { v: 0 };
+      return { v: q.o.fx.bubble ? 0.28 : 0.85, why: 'defend', target: q.o };
+    },
     missile(r, race, S) {
-      const v0 = Math.max(2400, r.vx + 1100) * CFG.missileSpd, b = r.brain, T = race.world.terrain; let q = null, p = 0;
+      const v0 = Math.max(2400, r.vx + 1100) * CFG.missileSpd, b = r.brain, T = r.road(race.world); let q = null, p = 0;
       for (const c of S.list) {                                                     // 처음 맞을 상대: 도착할 때 바닥에 있을까?
         if (c.g < 1.5 || c.g > 60 || !c.hit || (q && c.g > q.g)) continue;
         const t = CFG.missileCast + c.s.gap / Math.max(200, v0 - c.s.vx); if (t > CFG.missileCast + CFG.missileLife) continue;

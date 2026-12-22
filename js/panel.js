@@ -145,7 +145,7 @@ const Panel = (() => {
       }));
       body.appendChild(g);
       const n = document.createElement('div'); n.className = 'lp-note';
-      n.innerHTML = `설정은 자동 저장되어 새로고침 후에도 유지됩니다 (localStorage: <code>${CFG_KEY}</code>, 전시판과 분리). 온라인 랭킹에는 기록하지 않습니다.<br>단축키: Space 가속 · W/↑ 점프 · J 수동 점프 ON/OFF · B 몸싸움 ON/OFF · E 아이템 사용 · Q 순서 교체 · 1~5 아이템 받기 · L 패널 · R 재시작 · P 일시정지<br>build ${LAB.BUILD} · <a href="../../" target="_blank" rel="noopener">전시 버전 열기</a>`;
+      n.innerHTML = `설정은 자동 저장되어 새로고침 후에도 유지됩니다 (localStorage: <code>${CFG_KEY}</code>, 전시판과 분리). 온라인 랭킹에는 기록하지 않습니다.<br>단축키: Space 가속 · W/↑ 점프 · J 수동 점프 ON/OFF · B 몸싸움 ON/OFF · E 아이템 사용 · Q 순서 교체 · 1~6 아이템 받기 · L 패널 · R 재시작 · P 일시정지<br>build ${LAB.BUILD} · <a href="../../" target="_blank" rel="noopener">전시 버전 열기</a>`;
       body.appendChild(n);
     }
   }

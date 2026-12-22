@@ -130,7 +130,7 @@ class Brain2 extends AIBrain {
   // 평범한 추월: 느린 앞차를 들이받지 않고 뛰어넘는다. 공격적인 성향일수록 그냥 밀고 지나간다
   cleanPass(r, race) {
     for (const o of race.racers) {
-      if (o === r || !o.alive || o.shielded || (!CFG.aiVsAi && !o.isPlayer)) continue;
+      if (o === r || o.ruin !== r.ruin || !o.alive || o.shielded || (!CFG.aiVsAi && !o.isPlayer)) continue;
       const s = this.seen(o, r), dv = r.vx - s.vx;
       if (s.gap < 2 * R || dv < 150 || Math.abs(s.y - r.y) > 90) continue;
       const tc = (s.gap - 2 * R) / dv;
@@ -141,7 +141,7 @@ class Brain2 extends AIBrain {
     return false;
   }
   valueJump(r, race) {
-    const T = race.world.terrain, j = simJump(r, T, true);
+    const T = r.road(race.world), j = simJump(r, T, true);
     if (!j || j.t < MIN_AIR) return null;
     const g = simGround(r, T, j.t), pp = this.pPerfect();
     const mul = CFG.perfectMul * (j.t < BIG_AIR ? CFG.jumpLandMul : 1);
@@ -160,7 +160,7 @@ class Brain2 extends AIBrain {
     const rng = this.r2, sk = this.sk, acc = this.acc();
     if (r.airTime < 0.06) { r.holding = false; return; }
     if (!this.plan) {
-      const p0 = r.predictLanding(race.world.terrain, 1.3), total = r.airTime + (p0 ? p0.t : 2), k = this.mistakeK(r);
+      const p0 = r.predictLanding(r.road(race.world), 1.3), total = r.airTime + (p0 ? p0.t : 2), k = this.mistakeK(r);
       const attack = this.intent && this.intent.act === 'strike';
       const go = total > MIN_AIR + 0.12 && (attack || rng() < clamp(lerp(this.p.commit, 1, sk * sk * 0.9) + this.risk * 0.1, 0, 1) * lerp(0.35, 1, sk));
       let target = 0.095 + rng.gauss() * lerp(0.17, 0.035, acc), late = !go && rng() < lerp(0.75, 0, Math.min(1, sk * 1.5)) * Math.min(1, k); // 서툰 개체는 버튼을 떼는 걸 잊는다
@@ -181,7 +181,7 @@ class Brain2 extends AIBrain {
     if (it) {
       it.t += dt;
       const o = it.target;
-      const gone = o && (!o.alive || o.state === 'derail' || Math.abs(o.x - r.x) > 70 * M);
+      const gone = o && (o.ruin !== r.ruin || !o.alive || o.state === 'derail' || Math.abs(o.x - r.x) > 70 * M);
       if (gone || it.t > it.dur || r.state !== 'race' || (it.done && it.t > it.done)) this.endIntent(r, race);
       return;
     }
@@ -240,7 +240,7 @@ class Brain2 extends AIBrain {
   threat(r, race) {
     let best = null;
     for (const o of race.racers) {
-      if (o === r || !o.alive || o.shielded || o.x >= r.x || r.x - o.x > 30 * M || (!CFG.aiVsAi && !o.isPlayer)) continue;
+      if (o === r || o.ruin !== r.ruin || !o.alive || o.shielded || o.x >= r.x || r.x - o.x > 30 * M || (!CFG.aiVsAi && !o.isPlayer)) continue;
       const s = this.seen(o, r), closing = s.vx - r.vx;
       if (closing < 60 || !race.canCrash({ vx: s.vx, boostT: s.boost }, r)) continue;
       const tc = (-s.gap - 2 * R) / closing;
@@ -259,7 +259,7 @@ class Brain2 extends AIBrain {
       else if (this.mem(r, race, th.o).grudge > 0.2) out.push({ act: 'dodge', target: th.o, w: 4, why: 'guard' }); // 전에 당한 상대는 미리 경계
     }
     for (const o of race.racers) {
-      if (o === r || !o.alive) continue;
+      if (o === r || o.ruin !== r.ruin || !o.alive) continue;
       const s = this.seen(o, r), g = s.gap / M;
       if (g < -6 || g > (lv === 4 ? 55 : 32) || Math.abs(s.vx - r.vx) > 1500) continue;
       const near = 1 - Math.abs(g) / (lv === 4 ? 80 : 40);

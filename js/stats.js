@@ -8,7 +8,7 @@ const HISTORY_KEY = LS_PREFIX + 'history.v1';
 // 아이템 집계 한 벌 (나 · AI 전체)
 class ItemTally {
   constructor() {
-    Object.assign(this, { got: 0, names: {}, byRank: {}, byRole: {}, used: {}, hits: { missile: 0, sound: 0 }, atMe: 0, left: {}, blocks: { crash: 0, missile: 0, sound: 0 }, crashWith: { nitro: 0, missile: 0, stealth: 0 },
+    Object.assign(this, { got: 0, names: {}, byRank: {}, byRole: {}, used: {}, hits: { missile: 0, sound: 0, sand: 0 }, atMe: 0, left: {}, blocks: { crash: 0, missile: 0, sound: 0, sand: 0 }, crashWith: { nitro: 0, missile: 0, stealth: 0 },
       stealthPass: 0, combos: {}, canceled: 0, dodged: 0, holdSum: 0, holdN: 0, swing: 0, swingN: 0 });
   }
   // bags: 지금 들고 있는 레이서들. left = 개체별로 못 쓰고 남긴 수
@@ -48,7 +48,7 @@ class Stats {
     // LAB 02: 경쟁 성립 · AI 행동 · CRASH 이후
     this.soloSec = 0; this.aloneSec = 0; this.nearestInt = 0; this.rankSec = {}; this.rank150 = 0;
     this.ai = { sel: [0, 0, 0, 0], plan: [0, 0, 0, 0], exec: [0, 0, 0, 0], roles: {}, joker: 0, mem: 0, hits: 0, revengeHits: 0, atPlayer: 0, atAI: 0, hidden: [] };
-    this.item = { cubes: 0, used: {}, hits: { missile: 0, sound: 0 }, hitMe: 0, blocks: 0, crashWith: { nitro: 0, missile: 0, stealth: 0 } }; // LAB 03 아이템 (플레이어 기준)
+    this.item = { cubes: 0, used: {}, hits: { missile: 0, sound: 0, sand: 0 }, hitMe: 0, blocks: 0, crashWith: { nitro: 0, missile: 0, stealth: 0 } }; // LAB 03 아이템 (플레이어 기준)
     this.itemAll = { me: new ItemTally(), ai: new ItemTally() }; // LAB 04: 나와 AI를 나눠 센다
     this.itemHeld = new Map(); this.itemWatch = [];              // 개체별 획득 시각 · 획득 뒤 순위 변화 측정 중
     this.meHit = { hits: 0, chain: 0, maxChain: 0, run: 0, last: -99 }; // 내가 받은 아이템 공격 (4초 안에 이어지면 연속)
@@ -249,7 +249,7 @@ LAB.Stats = Stats; LAB.History = History;
 // 아이템 통계를 사람이 읽는 줄로 (패널 STATS · 텍스트 요약 공용)
 function itemReport(s) {
   const L = o => Object.entries(o).map(([k, n]) => ITEMS[k].label + n).join(' ') || '-', N = o => Object.entries(o).map(([k, n]) => k + ' ' + n).join(', ') || '-';
-  const one = a => `획득 ${a.got} · 사용 ${L(a.used)} · 미사일 명중 ${a.missileHitPct}% · 소리폭탄 피격 ${a.hits.sound}명 · 버블 방어 CRASH${a.blocks.crash}/미사일${a.blocks.missile}/소리${a.blocks.sound} · CRASH 연계 니트로${a.crashWith.nitro}/미사일${a.crashWith.missile}/은신${a.crashWith.stealth} · 은신 추월 ${a.stealthPass} · 쓰기까지 ${a.avgHoldSec}s · 미사용 ${a.unused} · 획득 10초 뒤 순위 ${a.rankGain10s > 0 ? '+' : ''}${a.rankGain10s}`;
+  const one = a => `획득 ${a.got} · 사용 ${L(a.used)} · 미사일 명중 ${a.missileHitPct}% · 소리폭탄 피격 ${a.hits.sound}명 · 모래주머니 ${a.hits.sand}명 · 버블 방어 CRASH${a.blocks.crash}/미사일${a.blocks.missile}/소리${a.blocks.sound}/모래${a.blocks.sand} · CRASH 연계 니트로${a.crashWith.nitro}/미사일${a.crashWith.missile}/은신${a.crashWith.stealth} · 은신 추월 ${a.stealthPass} · 쓰기까지 ${a.avgHoldSec}s · 미사용 ${a.unused} · 획득 10초 뒤 순위 ${a.rankGain10s > 0 ? '+' : ''}${a.rankGain10s}`;
   const { me, ai } = s.itemAll, h = s.itemHitMe;
   return [
     ['아이템 — 나', one(me)],

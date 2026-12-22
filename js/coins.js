@@ -80,7 +80,7 @@ class CoinSystem {
     const rad = R + COIN_R + CFG.coinMag, L = this.list;
     for (const r of this.race.racers) {
       r.coinMul = (1 + CFG.coinBonus * r.coins / COIN_CAP) ** 2;      // 평지 최고 속도 ∝ √추력 → 속도가 최대 coinBonus만큼 오른다
-      if (!r.alive || r.state === 'derail') continue;
+      if (!r.alive || r.ruin || r.state === 'derail') continue;
       const lo = Math.min(r.x0, r.x) - rad, hi = Math.max(r.x0, r.x) + rad;
       for (let i = this.index(lo); i < L.length && L[i].x <= hi; i++) {
         const c = L[i]; if (c.t && c.t.has(r.id)) continue;

@@ -507,8 +507,8 @@ test('아이템 보관함: 최대 2칸 · E=앞칸 · Q=교체 · 빈칸/카운�
   assert(I.use(p)); assert(p.fx.bubble && !p.bag.length);
 });
 
-test('아이템 공용 구조: 플레이어가 아닌 레이서도 같은 함수로 5종을 쓴다', () => {
-  for (const id of ['nitro', 'bubble', 'missile', 'sound', 'stealth']) {
+test('아이템 공용 구조: 플레이어가 아닌 레이서도 같은 함수로 6종을 쓴다', () => {
+  for (const id of ['nitro', 'bubble', 'missile', 'sound', 'stealth', 'sand']) {
     const { race, add, use, go, ev } = ilab(); const a = add('AI', -2300, 1200);
     assert(use(a, id)); go(1.2);
     assert(ev.some(e => e[0] === 'itemFire' && e[1] === a && e[2] === id), id); assert.strictEqual(race.stats.item.used[id], undefined, '플레이어 통계에 섞임');
@@ -690,7 +690,7 @@ test('소리폭탄: 높이 날아가고, 떨어진 뒤 0.5초 동안 눌러도 �
 });
 
 test('회귀: 바이옴 · 코인을 끄면 LAB 04와 완전히 같은 레이스 (AI 아이템 포함 · 100초)', () => {
-  const run = mk => { const g = mk(); g.CFG.endless = true; const race = new g.Race(515), p = race.player; p.brain = new g.AIBrain(g.mulberry32(3), 'steady'); for (let i = 0; i < 60 * 100; i++) { p.brain.think(p, race, DT); race.update(DT); } return race.racers.map(r => [r.name, r.x, r.y, r.dur].join()).join('|'); };
+  const run = mk => { const g = mk(); g.CFG.endless = true; g.CFG.sandOdds = 0; const race = new g.Race(515), p = race.player; p.brain = new g.AIBrain(g.mulberry32(3), 'steady'); for (let i = 0; i < 60 * 100; i++) { p.brain.think(p, race, DT); race.update(DT); } return race.racers.map(r => [r.name, r.x, r.y, r.dur].join()).join('|'); };
   assert.strictEqual(run(base), run(require('../lab/race-04/tests/sim-harness.js')));
 });
 
@@ -718,7 +718,11 @@ test('큐브: 아주 높이 날거나 탈선 중이어도 8명 모두 먹는다 
 
 test('확률: 순위 표 그대로 · 역할 가중치는 곱한 뒤 합 100% · 1위는 미사일 0% · 플레이어는 역할 무관', () => {
   const g = base(), race = new g.Race(8), I = race.items, L = race.racers; race.phase = 'run'; L.forEach((r, i) => { r.x = 9000 - i * 100; r.role = null; });
-  const at = (r, rank) => { const o = L.filter(q => q !== r); o.splice(rank - 1, 0, r); o.forEach((q, i) => { q.x = 9000 - i * 100; }); return [...I.odds(r)].map(v => +(v * 100).toFixed(6)); }, ai = L.find(r => r.brain);
+  assert(I.odds(race.player)[5] > 0);
+  assert(Math.abs(I.odds(race.player).reduce((a, b) => a + b) - 1) < 1e-9);
+  g.CFG.sandOdds = 0;
+  assert.strictEqual(I.odds(race.player)[5], 0);
+  const at = (r, rank) => { const o = L.filter(q => q !== r); o.splice(rank - 1, 0, r); o.forEach((q, i) => { q.x = 9000 - i * 100; }); return [...I.odds(r)].slice(0, 5).map(v => +(v * 100).toFixed(6)); }, ai = L.find(r => r.brain);
   for (const r of [ai, race.player]) { assert.deepStrictEqual(at(r, 1), [10, 25, 0, 50, 15]); assert.deepStrictEqual(at(r, 4), [20, 25, 20, 20, 15]); assert.deepStrictEqual(at(r, 5), [30, 10, 30, 10, 20]); assert.deepStrictEqual(at(r, 6), [40, 5, 25, 5, 25]); assert.deepStrictEqual(at(r, 8), [40, 5, 25, 5, 25]); }
   ai.role = 'JOKER'; const w = [40 * 0.8, 5 * 0.5, 25 * 1.4, 5 * 2, 25 * 1.1], s = w.reduce((a, b) => a + b); at(ai, 8).forEach((v, i) => assert(Math.abs(v - w[i] / s * 100) < 1e-4));
   g.CFG.rankOdds = g.CFG.roleOdds = false; assert.deepStrictEqual(at(ai, 1), [20, 20, 20, 20, 20]);
@@ -731,12 +735,12 @@ function aiRace(preset, seeds, secs, each, over = {}) {
   const out = []; for (const s of seeds) { const g = base(); g.Config.applyItemPreset(preset); Object.assign(g.CFG, { endless: true }, over); const race = new g.Race(s), ev = []; g.Bus.on('itemUse', (r, id) => ev.push({ r, id, t: race.time })); const got = new Map(); g.Bus.on('itemGet', r => got.set(r, race.time));
     if (each) each(g, race, ev, got); run(g, race, secs, p => { p.holding = true; }); out.push({ g, race, ev, sum: race.stats.summary(race) }); } return out;
 }
-test('AI: 가진 것만 · 얻자마자 쓰지 않고 · 5종을 모두 쓴다 · 플레이어 집계와 섞이지 않는다', () => {
+test('AI: 가진 것만 · 얻자마자 쓰지 않고 · 6종을 모두 쓴다 · 플레이어 집계와 섞이지 않는다', () => {
   const ids = new Set(); let n = 0, fast = 0;
   for (const { race, sum } of aiRace('STRATEGY', [51, 52, 53], 100, (g, race, ev, got) => g.Bus.on('itemUse', (r, id) => { assert.strictEqual(r.bag[0], id); if (r.isPlayer) return; n++; ids.add(id); if (race.time - got.get(r) < 0.3 && r.bag.length === 1) fast++; }))) {
     const a = sum.itemAll.ai; assert(a.got > 5); assert.strictEqual(Object.values(sum.item.used).length, 0); assert.strictEqual(Object.values(a.byRank).reduce((s, o) => s + Object.values(o).reduce((p, v) => p + v, 0), 0), a.got); assert(race.racers.every(r => r.bag.length <= 2));
   }
-  assert(n > 20 && ids.size === 5, n + ' ' + [...ids]); assert.strictEqual(fast, 0, '얻자마자 사용');
+  assert(n > 20 && ids.size === 6, n + ' ' + [...ids]); assert.strictEqual(fast, 0, '얻자마자 사용');
 });
 
 test('AI 끄기: 사용 OFF면 갖고만 있다 · 무제한은 AI에게 적용되지 않는다 · AI 고정 아이템', () => {
@@ -778,14 +782,14 @@ const bio = (b, over = {}, seed = 7) => { const g = make(); Object.assign(g.CFG,
 const solo = (b, over, seed) => { const o = bio(b, over, seed); o.race.refill = () => {}; o.race.racers = [o.p]; return o; };
 const put = (p, x, race, vx) => { p.x = p.x0 = x; p.y = p.y0 = race.world.terrain.heightAt(x) - 26; p.vx = vx; p.vy = 0; p.grounded = true; p.noSnapT = 0; };
 
-test('바이옴 순서: R1 ORIGINAL → 나머지 6개 1번씩 → 7개씩 재셔플 · 연속 중복 없음 · 셔플 OFF · 강제 · 골라 시작', () => {
+test('바이옴 순서: R1 ORIGINAL → 나머지 7개 1번씩 → 8개씩 재셔플 · 연속 중복 없음 · 셔플 OFF · 강제 · 골라 시작', () => {
   const g = make(), orders = new Set();
   for (let s = 1; s <= 200; s++) {
-    const p = new g.BiomePlan(s), L = Array.from({ length: 28 }, (_, i) => p.get(i)); orders.add(L.slice(1, 7).join());
-    assert.strictEqual(L[0], 'ORIGINAL'); for (const a of [0, 7, 14, 21]) assert.strictEqual(new Set(L.slice(a, a + 7)).size, 7, L.join()); for (let i = 1; i < 28; i++) assert.notStrictEqual(L[i], L[i - 1]);
+    const p = new g.BiomePlan(s), L = Array.from({ length: 32 }, (_, i) => p.get(i)); orders.add(L.slice(1, 8).join());
+    assert.strictEqual(L[0], 'ORIGINAL'); for (const a of [0, 8, 16, 24]) assert.strictEqual(new Set(L.slice(a, a + 8)).size, 8, L.join()); for (let i = 1; i < 32; i++) assert.notStrictEqual(L[i], L[i - 1]);
   }
   assert(orders.size > 60);
-  g.CFG.biomeShuffle = false; assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 6, 7].map(i => new g.BiomePlan(3).get(i)), [...g.BIOMES, 'ORIGINAL']);
+  g.CFG.biomeShuffle = false; assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => new g.BiomePlan(3).get(i)), [...g.BIOMES, 'ORIGINAL']);
   const q = new g.BiomePlan(3, 'SKY'); assert.strictEqual(q.get(0), 'SKY'); g.CFG.biomeForce = 'ICE'; assert.deepStrictEqual([q.get(0), q.get(1), q.get(2)], ['SKY', 'ICE', 'ICE']);
 });
 
@@ -796,7 +800,7 @@ test('물리는 각자의 위치로: 플레이어가 ICE에 들어가도 뒤의 
 });
 
 test('공중에서 바이옴 경계를 넘어도 위치 · 속도가 이어진다', () => {
-  for (const b of ['SPACE', 'SKY', 'ICE', 'OCEAN', 'VOLCANO', 'CITY']) { const { race, p } = solo('ORIGINAL', { biomeForce: b }); race.gen.ensure(90000); const z = race.world.zones[1]; put(p, z.x0 - 900, race, 2400); p.y -= 300; p.vy = -600; p.grounded = false; let crossed = false, air = false;
+  for (const b of ['SPACE', 'SKY', 'ICE', 'OCEAN', 'DESERT', 'VOLCANO', 'CITY']) { const { race, p } = solo('ORIGINAL', { biomeForce: b }); race.gen.ensure(90000); const z = race.world.zones[1]; put(p, z.x0 - 900, race, 2400); p.y -= 300; p.vy = -600; p.grounded = false; let crossed = false, air = false;
     for (let i = 0; i < 120; i++) { const x = p.x, y = p.y, v = Math.hypot(p.vx, p.vy); race.update(DT); if (!crossed && p.x > z.x0) { crossed = true; air = !p.grounded; } assert(Math.hypot(p.x - x, p.y - y) < v / 60 + 25, b + ' 순간이동'); } assert(crossed && air, b); }
 });
 
@@ -828,6 +832,51 @@ test('VOLCANO: 분화구는 거기서 직접 점프할 때만 · 붉은 곳 = �
   { const { race, p, c } = at(true); put(p, c.x1 + 100, race, 1800); p.jumpReq = 0.1; race.update(DT); assert(p.superAir && p.vy < -1700 && p.vx > 2100); let top = 0, t = 0; const y0 = p.y;
     while (!p.grounded) { race.update(DT); t += DT; top = Math.max(top, y0 - p.y); assert(p.boostT > 0); } assert(top > 600 && t > 1.2 && p.boostT > 0, top + ' ' + t); for (let i = 0; i < 60; i++) race.update(DT); assert(!p.superAir); }
   { const { race, p, c } = at(false); put(p, c.x1 + 100, race, 1800); const d = p.dur; p.jumpReq = 0.1; race.update(DT); assert(p.fx.stun && p.dur === d && p.vx < 1600 && p.vx > 1200 && p.boostT <= 0); let s = 0; while (p.fx.stun) { race.update(DT); s += DT; } assert(s < 1.1, '스턴 ' + s); }
+});
+
+test('DESERT: 함정 점프 → 가속, 유적 감속 3개와 회피, 같은 도로로 복귀 · 격차 1초 미만', () => {
+  const times = [];
+  for (const route of ['surface', 'dodge', 'fall']) {
+    const { race, p } = solo('DESERT', { coins: false });
+    const trap = race.world.zones[0].traps[0], boost = race.world.pads[0];
+    let fell = false;
+    for (let i = 0; i < 900 && p.x < trap.x2; i++) {
+      p.holding = p.grounded;
+      const near = q => q.x1 > p.x && q.x1 - p.x < p.vx * 0.21;
+      if (route === 'surface' && near(trap) || route === 'dodge' && p.ruin && trap.pads.some(near)) p.jumpReq = 0.1;
+      race.update(DT);
+      if (p.ruin) fell = true;
+    }
+    assert(p.x >= trap.x2 && !p.ruin && p.road(race.world) === race.world.terrain);
+    assert.strictEqual(fell, route !== 'surface');
+    assert.strictEqual(boost.used.has(p.id), !fell);
+    assert.strictEqual(trap.pads.filter(q => q.used.has(p.id)).length, route === 'fall' ? 3 : 0);
+    times.push(race.time);
+  }
+  assert(times[0] < times[1] && times[1] < times[2] && times[2] - times[0] < 1, times.join());
+});
+
+test('DESERT: 같은 함정에서 AI가 각자 점프하거나 유적으로 떨어진다', () => {
+  for (const aiModel of ['LAB01', 'LAB02']) {
+    const { race, p, g } = bio('DESERT', { coins: false, aiModel });
+    const trap = race.world.zones[0].traps[0], boost = race.world.pads[0], fallen = new Set();
+    g.Bus.on('collapse', (o, q) => { if (!o.isPlayer && q === trap) fallen.add(o.id); });
+    for (let i = 0; i < 600; i++) { p.holding = p.grounded; race.update(DT); }
+    assert(fallen.size && boost.used.size && !boost.used.has(p.id));
+    for (const id of fallen) assert(!boost.used.has(id));
+  }
+});
+
+test('모래주머니: 뒤에 설치 · 점프와 다른 길은 통과 · 버블 방어 · 한 명만 감속 · 만료', () => {
+  const { race, p, add, use, g } = ilab(), I = race.items;
+  const a = add('A', p.x - 120, 1200);
+  use(p, 'sand'); assert.strictEqual(I.sand[0].x, a.x);
+  a.ruin = {}; I.moveSand(DT); a.ruin = null;
+  a.y -= 150; I.moveSand(DT); a.y += 150;
+  assert.strictEqual(I.sand.length, 1);
+  use(a, 'bubble'); I.moveSand(DT); assert(!a.fx.bubble && !I.sand.length && a.vx === 1200);
+  use(p, 'sand'); I.moveSand(DT); assert(a.vx < 1200 && !I.sand.length && race.stats.item.hits.sand === 1);
+  use(p, 'sand'); I.moveSand(g.CFG.sandLife); assert(!I.sand.length);
 });
 
 test('OCEAN: 직접 점프 → 거품에서 연속 점프 → 3단 가속 · 놓치면 도로 복귀 · OFF', () => {
@@ -891,9 +940,9 @@ test('LAB: 다음 바이옴을 바로 바꾸면 그 라운드 지형이 새로 �
   for (let i = 0; i < 60 * 50; i++) { p.holding = p.grounded; race.update(DT); } assert(race.zoneOf(p).idx >= 1); for (const b of ['CITY', 'SPACE', 'VOLCANO', 'SKY', 'ICE', 'OCEAN']) assert.strictEqual(bio(b).race.zoneOf(bio(b).p).biome, b);
 });
 
-test('긴 주행: 7개 바이옴을 이어서 8분 · 값이 깨지지 않고 배열이 쌓이지 않는다', () => {
+test('긴 주행: 8개 바이옴을 이어서 8분 · 값이 깨지지 않고 배열이 쌓이지 않는다', () => {
   const { race, g } = bio(undefined, { items: true }, 88), p = race.player, seen = new Set(); p.brain = new g.AIBrain(g.mulberry32(5), 'steady');
-  for (let i = 0; i < 60 * 480; i++) { p.brain.think(p, race, DT); race.update(DT); seen.add(race.zoneOf(p).biome); for (const r of race.racers) assert(Number.isFinite(r.x + r.y + r.vx + r.vy)); const t = race.world.terrain; if (i % 60 === 0) for (const r of race.racers) if (r.alive) assert(r.y < t.heightAt(r.x) + 40, '바닥 아래'); }
+  for (let i = 0; i < 60 * 480; i++) { p.brain.think(p, race, DT); race.update(DT); seen.add(race.zoneOf(p).biome); for (const r of race.racers) assert(Number.isFinite(r.x + r.y + r.vx + r.vy)); const t = race.world.terrain; if (i % 60 === 0) for (const r of race.racers) if (r.alive) assert(r.y < r.road(race.world).heightAt(r.x) + 40, '바닥 아래'); }
   assert.strictEqual(seen.size, g.BIOMES.length); assert(race.coins.list.length < 900 && race.world.craters.length < 60 && race.world.zones.length < 6 && race.gen.marks.length < 80, [race.coins.list.length, race.world.craters.length, race.world.zones.length, race.gen.marks.length].join()); assert(race.world.terrain.ys.length < 12000);
 });
 
@@ -915,7 +964,9 @@ const hop = (mode, hold, over) => { const o = pad1(Object.assign({ ctlMode: mode
 
 // LAB 07은 화산 · ICE 앞부분을 바꿨으므로 초반에 그 둘이 없는 Seed로 비교한다
 test('CLASSIC = LAB 05와 완전히 같은 레이스 (같은 입력 · 100초) · AI도 그대로', () => {
-  const run = (mk, via) => { const g = mk(); Object.assign(g.CFG, { endless: true, surviveRank: 5, perfectHold: 0 }, via ? { ctlMode: 'CLASSIC', spaceAir: 0, volAir: 0, finishHeal: 1 } : {}); const race = new g.Race(617), p = race.player, b = g.mulberry32(3), ctl = via && new g.Control(); let on = true, n = 0;
+  const run = (mk, via) => { const g = mk(); Object.assign(g.CFG, { endless: true, surviveRank: 5, perfectHold: 0, sandOdds: 0 }, via ? { ctlMode: 'CLASSIC', spaceAir: 0, volAir: 0, finishHeal: 1 } : {}); const race = new g.Race(617), p = race.player, b = g.mulberry32(3), ctl = via && new g.Control(); let on = true, n = 0;
+    // LAB 05의 기존 6종 순서로 조작과 AI만 비교한다.
+    if (via) race.plan.picked = ['ORIGINAL', 'SKY', 'CITY', 'SPACE', 'VOLCANO', 'ICE'];
     for (let i = 0; i < 6000; i++) { if (--n < 0) { on = !on; n = b.int(5, 90); } if (b() < 0.01) p.jumpReq = 0.12; if (via) ctl.drive(p, DT, on, false, true); else p.holding = on; race.update(DT); } return race.racers.map(r => [r.name, r.x, r.y, r.dur, r.coins].join()).join('|'); };
   assert.strictEqual(run(make, true), run(require('../lab/race-05/tests/sim-harness.js'), false));
 });
@@ -960,7 +1011,7 @@ test('수동 감속: 지상에서만 · 완전히 멈추지 않는다 · OFF · 
   const g = make(); g.Config.set('ctlMode', 'AUTO A'); g.Config.applyPreset('CHAOS'); assert(g.CFG.ctlMode === 'AUTO A' && g.Config.presetName() === 'CHAOS');
 });
 
-test('연타 10분 (7개 바이옴 · 아이템): 무작위 입력에도 값이 깨지지 않고 계속 달린다', () => {
+test('연타 10분 (8개 바이옴 · 아이템): 무작위 입력에도 값이 깨지지 않고 계속 달린다', () => {
   for (const m of ['AUTO A', 'AUTO B']) { const { g, race, p } = bio(undefined, { items: true, ctlMode: m }, 31), rng = g.mulberry32(9), ctl = new g.Control(); let d = false, n = 0, slow = 0, worst = 0; for (let i = 0; i < 60 * 300; i++) { let pr = false; if (--n < 0) { d = !d; n = rng.int(0, 40); pr = d; } ctl.drive(p, DT, d, pr, false); race.update(DT); assert(Number.isFinite(p.x + p.vy)); slow = p.vx < 400 ? slow + DT : 0; worst = Math.max(worst, slow); } assert(worst < 5, m + ' 정체 ' + worst); assert(p.s.jumps > 100); }
 });
 

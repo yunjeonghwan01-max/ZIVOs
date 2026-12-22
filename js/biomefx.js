@@ -10,6 +10,7 @@ const BIOME_LOOK = {
   SPACE: { name: 'SPACE', col: '#b79bff', tip: '▲ 저중력은 점프하면 계속 가속 · ▼ 고중력은 부딪혀라', sky: [[250, 60, 10], [262, 55, 17], [285, 50, 27]], far: [255, 35, 24], top: [148, 82, 77], low: [185, 48, 53], edge: [155, 55, 54] },
   VOLCANO: { name: 'VOLCANO', col: '#ff9a4d', tip: '붉은 분화구는 점프! 검은 분화구는 그대로 달리기', sky: [[255, 45, 24], [330, 50, 38], [20, 85, 58]], far: [258, 35, 24], top: [253, 34, 59], low: [249, 37, 34], edge: [36, 100, 64] },
   SKY: { name: 'SKY', col: '#ffb27a', tip: '끝까지 치솟고, 결승선까지 쏟아져 내린다', sky: [[214, 80, 60], [202, 85, 76], [190, 80, 90]], far: [205, 60, 90], top: [31, 100, 70], low: [351, 81, 66], edge: [17, 100, 64] },
+  DESERT: { name: 'DESERT', col: '#ffcb56', tip: '갈라진 모래를 점프로 넘어 가속 발판에 착지!', sky: [[193, 94, 58], [43, 98, 85], [21, 90, 54]], far: [37, 86, 62], top: [41, 99, 63], low: [16, 77, 47], edge: [44, 100, 83] },
   OCEAN: { name: 'OCEAN', col: '#56fff0', tip: '점프로 해류를 타고 흰 거품에서 다시 점프!', sky: [[182, 93, 70], [205, 94, 43], [231, 83, 22]], far: [212, 72, 40], top: [198, 78, 57], low: [238, 61, 32], edge: [171, 91, 72] },
   ICE: { name: 'ICE', col: '#8af0ff', tip: '한번 붙은 속도가 오래 간다', sky: [[214, 70, 48], [198, 75, 70], [185, 70, 88]], far: [205, 45, 78], top: [176, 100, 86], low: [206, 82, 61], edge: [192, 96, 67] },
 };
@@ -24,6 +25,7 @@ const Art = {
     const s = this.state, E = race && race.world.env, f = race && (View.focus || race.player), z = E && E.zoneAt(f.x), next = z && z.x1 < Infinity ? race.world.zones.find(q => q.idx === z.idx + 1) : null;
     const left = z ? z.x1 - f.x : Infinity, fade = next && next.biome !== z.biome ? clamp(1 - left / VIEW_FADE, 0, 1) : 0, g = E ? E.sub(f.x) : null, fin = race && race.finishFor(f);
     s.biome = z ? z.biome : 'ORIGINAL'; s.nextBiome = fade > 0 ? next.biome : null; s.transition = fade;
+    s.ruins = f && f.ruin ? clamp(Math.min((f.x - f.ruin.x1) / 850, (f.ruin.x2 - f.x) / 1900), 0, 1) : 0;
     s.width = FW; s.height = FH; s.dpr = DPR; s.time = race ? race.time : View.time; s.dt = this.dt; s.paused = LAB.state === 'pause' || LAB.state === 'panel';
     s.cameraX = View.cam.x; s.cameraY = View.cam.y; s.zoom = View.eff(); s.speedKmh = speed * KMH;
     s.round = race ? f.nextFin + 1 : 1; s.progress = fin ? clamp((f.x - fin.from) / (fin.x - fin.from), 0, 1) : 0; s.altitude = E ? E.altitude(f.x, f.y) : 0;
@@ -51,8 +53,13 @@ function farOf(b, hue, i) { const L = [{ l: 82, hs: 20 }, { l: 76, hs: 70 }, { l
 // 기본 배경의 색: 바이옴과 전환 정도로 섞는다
 function blendLook(fn, hue, i) { const s = Art.state, a = fn(s.biome, hue, i); if (!s.nextBiome) return a; const b = fn(s.nextBiome, hue, i), k = s.transition; return Array.isArray(a[0]) ? a.map((c, j) => mixH(c, b[j], k)) : mixH(a, b, k); }
 // 트랙 색은 결승선 '위치'에서 바뀐다 → 어디부터 새 바이옴인지 눈으로 보인다
+const RUIN_LOOK = { top: [259, 34, 36], low: [238, 57, 11], edge: [42, 98, 63] };
+function roadColor(biome, key) {
+  const c = BIOME_LOOK[biome][key];
+  return Art.state.ruins ? mixH(c, RUIN_LOOK[key], Art.state.ruins) : c;
+}
 function groundGrad(world, vb, key, a = 1) {
-  const z = world.env.zoneAt((vb.l + vb.r) / 2), g = ctx.createLinearGradient(vb.l, 0, vb.r, 0), at = x => BIOME_LOOK[world.env.zoneAt(x).biome][key];
+  const z = world.env.zoneAt((vb.l + vb.r) / 2), g = ctx.createLinearGradient(vb.l, 0, vb.r, 0), at = x => roadColor(world.env.zoneAt(x).biome, key);
   g.addColorStop(0, css(at(vb.l), a));
   for (const q of world.zones) { const k = (q.x0 - vb.l) / (vb.r - vb.l); if (k > 0.02 && k < 0.98) { g.addColorStop(k - 0.015, css(at(q.x0 - 1), a)); g.addColorStop(k + 0.015, css(at(q.x0 + 1), a)); } }
   g.addColorStop(1, css(at(vb.r), a)); return z && g;
@@ -151,6 +158,23 @@ function drawZones(world, vb, player) {
   if (!world.zones) return;
   const T = world.terrain, t = View.time;
   ctx.save();
+  for (const z of world.zones) for (const q of z.traps || []) {
+    const x = q.x1;
+    if (x < vb.l - 500 || x > vb.r + 850) continue;
+    gate(T, x - 580, '▲ JUMP', '함정 너머 가속 발판', '#ffdb56');
+    ctx.save(); ctx.translate(x, T.heightAt(x)); ctx.rotate(Math.atan(T.slopeAt(x)));
+    ctx.fillStyle = '#412337'; ctx.strokeStyle = '#ff703e'; ctx.lineWidth = 8;
+    const hole = new Path2D('M0 -4 L92 9 144 -4 210 12 260 0 322 15 395 26 344 87 290 67 236 123 115 85 94 158 68 89 33 65Z');
+    ctx.fill(hole); ctx.stroke(hole);
+    ctx.fillStyle = '#ffbd43';
+    for (let k = 0; k < 5; k++) {
+      const a = k * 70 + 20;
+      ctx.beginPath(); ctx.moveTo(a, 20); ctx.lineTo(a + 44, 20); ctx.lineTo(a + 22, 42); ctx.fill();
+    }
+    ctx.strokeStyle = '#753339'; ctx.lineWidth = 9;
+    ctx.stroke(new Path2D('M0 0 L-94 39 -117 15 -180 63 -248 50 M-94 39 L-68 74 -140 134 M236 120 L194 165 241 237'));
+    ctx.restore();
+  }
   if (CFG.gimOcean) for (const z of world.zones) {
     if (z.currents) drawCurrents(T, vb, z.currents, Art.state.time, player);
   }

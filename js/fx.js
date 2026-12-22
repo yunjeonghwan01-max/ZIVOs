@@ -165,9 +165,15 @@ Bus.on('land', (r, q, info) => {
     sfx('great', v * 0.4);
   } else if (info.lost > 0) callout(r.x, r.y - R * 3, 'WOBBLE', '#ffb27a', 17, 0.7);
 });
+Bus.on('collapse', r => {
+  if (!r.isPlayer) return;
+  FX.shake += 10;
+  burst(r.x, r.y + R, 36, { min: 180, max: 760, cols: ['#ffda79', '#c36835', '#642d39'], size: 16, life: 0.6 });
+  pop('유적 우회로 ▼', '#ffd365', 32); sfx('slow', 0.8);
+});
 Bus.on('pad', (r, pd) => {
   if (pd.type === 'slow') {                            // 감속 발판: 뒤로 끌리는 불꽃 + 끼익
-    if (!CFG.gimCity) return;
+    if (!pd.ruin && !CFG.gimCity) return;
     const v = r.isPlayer ? 1 : vol(r.x, r.y) * 0.25; if (v <= 0) return;
     burst(r.x, r.y + R, r.isPlayer ? 26 : 8, { angle: -0.4, spread: 0.5, min: 300, max: 1100, cols: ['#ff3020', '#ffb02b', '#fff'], type: 'spark', vx: r.vx * 0.3 }); sfx('slow', v);
     if (r.isPlayer) { pop('SLOW ▼', '#ff6a5a', 38); FX.shake += 9; FX.zoomKick = 0.06; r.jelly.poke(5); }

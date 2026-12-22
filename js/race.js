@@ -258,7 +258,7 @@ class Race {
       let s = 0;
       if (on && r.alive && r.state === 'race') {
         for (const o of this.racers) {
-          if (o === r || !o.alive || o.state === 'out') continue;
+          if (o === r || o.ruin !== r.ruin || !o.alive || o.state === 'out') continue;
           const gap = o.x - r.x;
           if (gap <= R || gap > L || Math.abs(o.y - r.y) > 110) continue;
           const k = 1 - Math.max(0, gap - 2 * R) / (L - 2 * R);
@@ -394,7 +394,7 @@ class Race {
         const key = pairKey(a, b);
         // 빠른 리젝트: 이번 프레임 이동 구간이 x로 겹치지 않으면 접촉 없음
         const aL = Math.min(a.x0, a.x), aR = Math.max(a.x0, a.x), bL = Math.min(b.x0, b.x), bR = Math.max(b.x0, b.x);
-        if (aR + D + CONTACT_EXIT < bL || bR + D + CONTACT_EXIT < aL) { this.contacts.delete(key); this.phased.delete(key); continue; }
+        if (a.ruin !== b.ruin || aR + D + CONTACT_EXIT < bL || bR + D + CONTACT_EXIT < aL) { this.contacts.delete(key); this.phased.delete(key); continue; }
         // 연속 충돌 판정: 프레임 시작→끝 상대 이동의 최근접 거리 (고속 관통 누락 방지)
         const dx0 = a.x0 - b.x0, dy0 = a.y0 - b.y0, dx1 = a.x - b.x, dy1 = a.y - b.y;
         const ex = dx1 - dx0, ey = dy1 - dy0, ee = ex * ex + ey * ey;

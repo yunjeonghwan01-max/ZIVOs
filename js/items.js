@@ -15,14 +15,17 @@ const ITEMS = {
   missile: { label: '미사일', color: '#ff3b4e', cast: () => CFG.missileCast, fire(r, race) { race.items.launch(r); } },
   sound: { label: '소리폭탄', color: '#c65bff', cast: () => CFG.soundCast, fire(r, race) { race.items.boom(r); } },
   stealth: { label: '은신', color: '#b9c6ff', cast: () => 0, dur: () => CFG.stealthDur },  // 접촉 규칙은 Race.onContact / collide
+  sand: { label: '모래주머니', color: '#ffbe47', cast: () => 0,
+    fire(r, race) { race.items.sand.push({ owner: r, x: r.x - 120, ruin: r.ruin, t: 0 }); },
+  },
 };
 const ITEM_IDS = Object.keys(ITEMS);
 const MISSILE_R = 22;           // 로켓 반지름. 바닥에 붙어 달리므로 약 45px만 떠도 피한다
 const CUBE_R = 62;              // 큐브 획득 거리 (빠르게 지나가도 먹히도록 넉넉하게)
 const BAG_MAX = 2;
-// 큐브 확률 (니트로 / 버블 / 미사일 / 소리폭탄 / 은신). 순위 확률 × 역할 선호 → 합이 100%가 되게 나눈다
-const RANK_ODDS = { LEAD: [10, 25, 0, 50, 15], SAFE: [20, 25, 20, 20, 15], CUT: [20, 25, 20, 20, 15], OUT: [30, 10, 30, 10, 20], TAIL: [40, 5, 25, 5, 25] };
-const ROLE_ODDS = { NORMAL: [1, 1, 1, 1, 1], RIVAL: [1.3, 1, 1.2, 0.7, 1.1], JOKER: [0.8, 0.5, 1.4, 2, 1.1], HIDDEN: [1.6, 0.7, 0.7, 0.5, 1.6] };
+// 큐브 확률 (니트로 / 버블 / 미사일 / 소리폭탄 / 은신 / 모래주머니). 순위 확률 × 역할 선호 → 합이 100%가 되게 나눈다
+const RANK_ODDS = { LEAD: [10, 25, 0, 50, 15, 20], SAFE: [20, 25, 20, 20, 15, 14], CUT: [20, 25, 20, 20, 15, 12], OUT: [30, 10, 30, 10, 20, 7], TAIL: [40, 5, 25, 5, 25, 3] };
+const ROLE_ODDS = { NORMAL: [1, 1, 1, 1, 1, 1], RIVAL: [1.3, 1, 1.2, 0.7, 1.1, 1], JOKER: [0.8, 0.5, 1.4, 2, 1.1, 1.4], HIDDEN: [1.6, 0.7, 0.7, 0.5, 1.6, 1] };
 
 // 점 (px,py)에서 선분까지의 거리² — 한 프레임에 지나간 길 전체로 판정한다
 function segDist2(px, py, x0, y0, x1, y1) {
@@ -36,7 +39,7 @@ class ItemSystem {
   constructor(race) {
     this.race = race;
     this.rng = mulberry32(race.seed ^ 0x17e3a5); // 별도 난수: 지형·AI의 난수 순서를 건드리지 않는다
-    this.missiles = []; this.groups = []; this.callCube = false; this.deck = [];
+    this.sand = []; this.missiles = []; this.groups = []; this.callCube = false; this.deck = [];
     this.aims = [];              // AI가 최근에 아이템으로 노린 대상 {id, by, t} → 한 명에게 몰리지 않게 (itemai.js)
   }
 
@@ -109,7 +112,27 @@ class ItemSystem {
     }
   }
   // ---------- 진행 (레이서 이동 후): 미사일 · 큐브 ----------
-  move(dt) { this.moveMissiles(dt); this.moveCubes(dt); }
+  move(dt) { this.moveMissiles(dt); this.moveSand(dt); this.moveCubes(dt); }
+
+  moveSand(dt) {
+    if (!this.sand.length) return;
+    const race = this.race;
+    this.sand = this.sand.filter(q => {
+      if ((q.t += dt) >= CFG.sandLife) return false;
+      for (const o of race.racers) {
+        if (o.ruin !== q.ruin || o.x < q.x - 68 || o.x0 > q.x + 68 || !this.hittable(o, q.owner)) continue;
+        if (o.road(race.world).heightAt(o.x) - o.y - R > 40) continue;
+        if (!this.guard(o, q.owner, 'sand')) {
+          o.vx *= 0.72; o.vy *= 0.72; o.boostT = 0;
+          o.hitAt = race.time; o.safeT = race.time + CFG.itemSafe;
+          race.stats.itemHit(q.owner, o, 'sand', race);
+          Bus.emit('sandHit', o);
+        }
+        return false;
+      }
+      return true;
+    });
+  }
 
   // 맞을 수 있는 상태인가 (출발 보호 · 탈선 · CRASH 무적 제외). 은신 중에도 아이템은 맞는다
   // 아이템에 맞아 느려진 동안과 풀린 뒤 itemSafe초는 다시 맞지 않는다 (연속 피격 방지, CRASH는 그대로)
@@ -119,7 +142,7 @@ class ItemSystem {
   // ---------- 미사일: 트랙 표면을 따라 앞으로만 달린다 ----------
   launch(r) {
     const x = r.x + R + MISSILE_R;
-    this.missiles.push({ owner: r, x, y: this.race.world.terrain.heightAt(x) - MISSILE_R, v: 0, t: 0, dead: false });
+    this.missiles.push({ owner: r, ruin: r.ruin, x, y: r.road(this.race.world).heightAt(x) - MISSILE_R, v: 0, t: 0, dead: false });
   }
   moveMissiles(dt) {
     const T = this.race.world.terrain;
@@ -130,9 +153,11 @@ class ItemSystem {
       m.v = Math.max(m.v, 2400 * CFG.missileSpd, (m.owner.alive ? m.owner.vx : 0) + 1100 * CFG.missileSpd);
       const n = Math.max(1, Math.ceil(m.v * dt / 14)), x0 = m.x;
       for (let i = 1; i <= n && !m.dead; i++) {
-        const k = i / n; m.x = x0 + m.v * dt * k; m.y = T.heightAt(m.x) - MISSILE_R;
+        const k = i / n; m.x = x0 + m.v * dt * k;
+        if (m.ruin && m.x >= m.ruin.x2) m.ruin = null;
+        m.y = (m.ruin ? m.ruin.terrain : T).heightAt(m.x) - MISSILE_R;
         for (const o of this.race.racers) {
-          if (!this.hittable(o, m.owner)) continue;
+          if (o.ruin != m.ruin || !this.hittable(o, m.owner)) continue;
           const dx = lerp(o.x0, o.x, k) - m.x, dy = lerp(o.y0, o.y, k) - m.y;
           if (dx * dx + dy * dy > (R + MISSILE_R) ** 2) continue;
           m.dead = true; this.hitMissile(m, o); break;
@@ -157,7 +182,7 @@ class ItemSystem {
   boom(r) {
     const rad = CFG.soundRad * PX_PER_M, hits = [];
     for (const o of this.race.racers) {
-      if (!this.hittable(o, r)) continue;
+      if (o.ruin !== r.ruin || !this.hittable(o, r)) continue;
       const dx = o.x - r.x, dy = o.y - r.y, d = Math.hypot(dx, dy);
       if (d > rad + R || this.guard(o, r, 'sound')) continue;
       const p = CFG.soundPow * lerp(1, 0.6, clamp(d / rad, 0, 1)), v0 = o.vx;
@@ -183,14 +208,14 @@ class ItemSystem {
   }
   bandOf(r) { let k = 1, n = 0; for (const o of this.race.racers) if (o.alive) { n++; if (o.x > r.x) k++; } return this.band(k, n); } // 획득하는 순간의 실제 위치
   odds(r) {
-    const w = (CFG.rankOdds ? RANK_ODDS[this.bandOf(r)] : [20, 20, 20, 20, 20]).map((v, i) => v * (CFG.roleOdds && r.brain ? ROLE_ODDS[r.role || 'NORMAL'][i] : 1));
+    const w = (CFG.rankOdds ? RANK_ODDS[this.bandOf(r)] : ITEM_IDS.map(() => 20)).map((v, i) => v * (ITEM_IDS[i] === 'sand' ? CFG.sandOdds : 1) * (CFG.roleOdds && r.brain ? ROLE_ODDS[r.role || 'NORMAL'][i] : 1));
     const sum = w.reduce((p, v) => p + v, 0); return w.map(v => v / sum);
   }
   pickItem(r) {
     const fix = r.isPlayer ? CFG.itemFix : CFG.aiFix;
     if (fix !== 'RANDOM') return fix;
     const w = this.odds(r);
-    if (w.every(v => Math.abs(v - 0.2) < 1e-9)) {   // 균등: 5종이 고르게 나오는 카드 뽑기 (LAB 03 방식)
+    if (w.every(v => Math.abs(v - 1 / w.length) < 1e-9)) {   // 균등: 모든 종류가 고르게 나오는 카드 뽑기 (LAB 03 방식)
       if (!this.deck.length) { this.deck = ITEM_IDS.slice(); for (let i = this.deck.length - 1; i > 0; i--) { const j = this.rng.int(0, i); [this.deck[i], this.deck[j]] = [this.deck[j], this.deck[i]]; } }
       return this.deck.pop();
     }

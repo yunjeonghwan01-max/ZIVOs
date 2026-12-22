@@ -73,7 +73,7 @@
       `몸싸움: ${c.body ? 'ON' : 'OFF'} (밀기 ${c.bodyPush} · 넘기 ${c.bodyLift} · 속도유지 ${c.bodyKeep}) · 슬립스트림 ${c.slip ? 'ON ' + c.slipStr + '/' + c.slipDist + 'm' : 'OFF'}`,
       `몸싸움 결과: 전체 ${s.body ? s.body.bumps : 0}회 · 나 ${s.body ? s.body.playerBumps : 0}회 (타고넘기 ${s.body ? s.body.playerPops : 0}, 최대 ${s.body ? s.body.maxBumpKmh : 0}km/h) · 근접통과 ${s.body ? s.body.nearMiss : 0} · 슬립 ${s.body ? s.body.slipPct : 0}%`,
       `접촉 ${s.contacts && s.contacts.all}(나 ${s.contacts && s.contacts.player}) · CRASH 승 ${s.crash && s.crash.win}/패 ${s.crash && s.crash.lose} · 연속피격 ${s.crash && s.crash.chainHits} · 파괴(전체) ${s.crash && s.crash.breaksAll} · 피격 후 손실 ${s.avgLossAfterCrashM}m · 순위하락 ${s.avgRankDropAfterCrash}`,
-      s.item ? `아이템: ${c.items ? 'ON' : 'OFF'} (첫 큐브 ${c.cubeFirst}s · 주기 ${c.cubeEvery}s${c.itemInf ? ' · 무제한' : ''}) · 큐브 ${s.item.cubes} · 사용 ${Object.entries(s.item.used).map(([k, n]) => ITEMS[k].label + n).join(' ') || '-'} · 명중 미사일 ${s.item.hits.missile}/소리 ${s.item.hits.sound} · 방어 ${s.item.blocks} · CRASH 연계 니트로 ${s.item.crashWith.nitro}/미사일 ${s.item.crashWith.missile}/은신 ${s.item.crashWith.stealth}` : '',
+      s.item ? `아이템: ${c.items ? 'ON' : 'OFF'} (첫 큐브 ${c.cubeFirst}s · 주기 ${c.cubeEvery}s${c.itemInf ? ' · 무제한' : ''}) · 큐브 ${s.item.cubes} · 사용 ${Object.entries(s.item.used).map(([k, n]) => ITEMS[k].label + n).join(' ') || '-'} · 명중 미사일 ${s.item.hits.missile}/소리 ${s.item.hits.sound}/모래 ${s.item.hits.sand} · 방어 ${s.item.blocks} · CRASH 연계 니트로 ${s.item.crashWith.nitro}/미사일 ${s.item.crashWith.missile}/은신 ${s.item.crashWith.stealth}` : '',
       `AI 아이템: 프리셋 ${rec.itemPreset} · 획득 ${c.aiCollect ? 'ON' : 'OFF'} 사용 ${c.aiUse ? 'ON' : 'OFF'} · 순위확률 ${c.rankOdds ? 'ON' : 'OFF'} 역할가중치 ${c.roleOdds ? 'ON' : 'OFF'} 역할전략 ${c.itemRoles ? 'ON' : 'OFF'} · 적극성 ×${c.itemAct} 공격 ×${c.itemAtk} 연계 ×${c.itemCombo} 반응 ×${c.itemReact} 집중제한 ${c.itemFocus}`,
       s.coin ? `코인: ${c.coins ? 'ON' : 'OFF'} (최대 +${Math.round(c.coinBonus * 100)}% · 밀도 ×${c.coinDensity} · 자석 ${c.coinMag}px) · 보유 ${s.coin.held} · 누적 ${s.coin.got} · 약탈 ${s.coin.stole} · 잃음 ${s.coin.lost} · 라운드별 [${s.coin.byRound}] · AI 평균 보유 ${s.coin.aiHeldAvg}` : '',
       `바이옴: ${c.biomes ? biomeLines(s).join(' | ') || '-' : 'OFF'}`,
@@ -219,7 +219,7 @@
     else if (up) { e.preventDefault(); if (!e.repeat) requestJump(); }
     else if (c === 'KeyE') { if (!e.repeat) useItem(); }
     else if (c === 'KeyQ') { if (!e.repeat) swapItem(); }
-    else if (/^Digit[1-5]$/.test(c) && CFG.items && CFG.itemBar && LAB.DEV) { if (!e.repeat) giveItem(ITEM_IDS[c[5] - 1]); }
+    else if (/^Digit[1-6]$/.test(c) && CFG.items && CFG.itemBar && LAB.DEV) { if (!e.repeat) giveItem(ITEM_IDS[c[5] - 1]); }
     else if (c === 'KeyS' || c === 'ArrowDown') { e.preventDefault(); brake = LAB.state === 'play'; }
     else if (c === 'KeyM' && !e.repeat) LAB.nextBgm();
     else if (c === 'KeyC' && !e.repeat && LAB.DEV) LAB.nextCtl();

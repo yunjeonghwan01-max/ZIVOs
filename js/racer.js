@@ -67,6 +67,7 @@ class Racer {
     this.slip = 0; this.slipT = 0; this.bumpT = -9; // 슬립스트림(0~1) · 마지막 몸싸움 시각
     this.thrustMul = 1; this.dragMul = 1; this.rubberMistake = 0;   // 경쟁 유지 보정 / 역할용
     this.env = Object.assign({}, ENV0);     // 지금 있는 곳의 물리 (biome.js)
+    this.ruin = null;
     this.current = null; this.flowTarget = null; this.flowChain = 0;
     this.brakeT = 0; this.superAir = false; // 감속 발판을 밟은 뒤 · 분화구 슈퍼점프 중
     this.coins = CFG.coinStart; this.coinGot = 0; this.coinStole = 0; this.coinLost = 0; this.coinMul = 1;
@@ -139,7 +140,23 @@ class Racer {
     if (this.flowTarget && this.flowChain) this.env.ad = 0.35;
     const n = clamp(Math.ceil(this.speed * dt / (R * 0.35)), 2, 16);
     const h = dt / n;
-    for (let i = 0; i < n; i++) this.substep(h, holding, world.terrain);
+    const zone = world.env && world.env.zoneAt(this.x);
+    const trap = !this.ruin && zone && zone.traps && zone.traps.find(q => this.x < q.x1 + 360 && this.x + MAX_SPEED * dt + R >= q.x1);
+    for (let i = 0; i < n; i++) {
+      this.substep(h, holding, this.road(world));
+      if (trap && !this.ruin && this.x >= trap.x1 && this.x < trap.x1 + 360) {
+        const clear = world.terrain.heightAt(this.x) - this.y - R > 25;
+        if (!clear) {
+          this.ruin = trap;
+          this.grounded = false;
+          this.noSnapT = 0.18;
+          this.airTime = 0;
+          this.resetAir();
+          Bus.emit('collapse', this, trap);
+        }
+      }
+      if (this.ruin && this.x >= this.ruin.x2) this.ruin = null;
+    }
 
     const sp = this.speed;
     if (this.grounded) this.spin = (this.vx * this.tx + this.vy * this.ty) / R;
@@ -149,19 +166,22 @@ class Racer {
     if (sp > this.s.maxV) this.s.maxV = sp;
 
     // 패드 (개체마다 한 번씩)
-    for (const pd of world.pads) {
+    const road = this.road(world);
+    for (const pd of this.ruin ? this.ruin.pads : world.pads) {
       if (pd.used.has(this.id) || this.x < pd.x1 - R || this.x > pd.x2 + R) continue;
-      if (world.terrain.heightAt(this.x) - (this.y + R) > 16) continue;
+      if (road.heightAt(this.x) - (this.y + R) > 16) continue;
       pd.used.add(this.id);
       this.applyPad(pd);
     }
-    this.pred = (!this.grounded && this.airTime > 0.05) ? this.predictLanding(world.terrain, holding && this.airTime > 0.08 ? 1.3 : 1) : null;
+    this.pred = (!this.grounded && this.airTime > 0.05) ? this.predictLanding(road, holding && this.airTime > 0.08 ? 1.3 : 1) : null;
     this.histI = (this.histI + 1) % HIST_N;
     const hs = this.hist[this.histI] || (this.hist[this.histI] = {});
     hs.x = this.x; hs.y = this.y; hs.vx = this.vx; hs.vy = this.vy; hs.air = !this.grounded; hs.boost = this.boostT;
     this.trail.push(this.x, this.y);
     if (this.trail.length > (this.isPlayer ? 60 : 36)) this.trail.splice(0, 2);
   }
+
+  road(world) { return this.ruin ? this.ruin.terrain : world.terrain; }
 
   doJump(world) {
     const next = world && world.env && currentAhead(world.env.zoneAt(this.x), this);
@@ -216,8 +236,8 @@ class Racer {
     if (this.x >= this.current.x2) this.dropFlow();
   }
 
-  // 직접 점프한 동안의 공중 추진 (저중력 · 화산)
-  airPush() { return this.manualAir && this.state === 'race' && !this.fx.stun ? CFG.thrust * this.thrustMul * this.itemThrust * this.coinMul * this.env.air : 0; }
+  // 직접 점프한 동안의 공중 추진 (저중력 · 화산 · 유적 감속 발판 회피)
+  airPush() { return this.manualAir && this.state === 'race' && !this.fx.stun ? CFG.thrust * this.thrustMul * this.itemThrust * this.coinMul * (this.ruin ? 0.38 : this.env.air) : 0; }
 
   substep(h, holding, T) {
     if (this.current) { this.rideFlow(h, T); return; }
@@ -248,7 +268,7 @@ class Racer {
     const k = DRAG * this.dragMul * (this.grounded ? E.dr : 0.45 * E.ad) * (1 - this.slip * (CFG.slip ? CFG.slipStr : 0));
     ax -= this.vx * sp * k; ay -= this.vy * sp * k;
     this.vx += ax * h; this.vy += ay * h;
-    if (this.brakeT > 0) { const b = Math.pow(1 - CFG.cityBrake, h / BRAKE_T); this.vx *= b; this.vy *= b; }
+    if (this.brakeT > 0) { const b = Math.pow(1 - this.brakeFraction, h / BRAKE_T); this.vx *= b; this.vy *= b; }
     const s2 = Math.hypot(this.vx, this.vy);
     if (s2 > MAX_SPEED) { this.vx *= MAX_SPEED / s2; this.vy *= MAX_SPEED / s2; }
     this.x += this.vx * h; this.y += this.vy * h;
@@ -355,7 +375,10 @@ class Racer {
 
   applyPad(pd) {
     const f = this.forwardDir();
-    if (pd.type === 'slow') { if (!CFG.gimCity || this.vx < 1100) return; this.brakeT = BRAKE_T; this.boostT = 0; this.streak = 0; }
+    if (pd.type === 'slow') {
+      if ((!pd.ruin && !CFG.gimCity) || this.vx < 1100) return;
+      this.brakeFraction = pd.ruin ? CFG.ruinBrake : CFG.cityBrake;
+      this.brakeT = BRAKE_T; this.boostT = 0; this.streak = 0; }
     else if (pd.type === 'speed') {
       this.vx += f.x * 800; this.vy += f.y * 800;
       this.boostT = Math.max(this.boostT, CFG.boostT);

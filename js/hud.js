@@ -15,7 +15,7 @@ function computeThreat(race) {
   if (!p.alive || p.shielded || CFG.crashMode === 'OFF') return;
   let best = null;
   for (const o of race.racers) {
-    if (o === p || !o.alive || o.shielded || o.x >= p.x) continue;
+    if (o === p || o.ruin !== p.ruin || !o.alive || o.shielded || o.x >= p.x) continue;
     const gap = p.x - o.x, closing = o.vx - p.vx;
     if (closing <= 0 || gap > 2500 || !race.canCrash(o, p)) continue;
     const tc = (gap - 2 * R) / closing;
@@ -24,7 +24,7 @@ function computeThreat(race) {
   // 공격 직전: 지금 궤적이면 곧 부딪혀 내가 이기는 상대 (k = 임박한 정도 0~1)
   let lk = null;
   for (const o of race.racers) {
-    if (o === p || !o.alive || o.shielded || o.x <= p.x || !race.canCrash(p, o)) continue;
+    if (o === p || o.ruin !== p.ruin || !o.alive || o.shielded || o.x <= p.x || !race.canCrash(p, o)) continue;
     const tc = (o.x - p.x - 2 * R) / (p.vx - o.vx);
     if (tc > 0 && tc < 1.1 && Math.abs(o.y - p.y) < 260 && (!lk || tc < lk.tc)) lk = { o, tc, k: 1 - tc / 1.1 };
   }
@@ -257,7 +257,7 @@ function drawEdges(race, fs) {
   const p = race.player, f = View.focus || p, th = HUD.threat;
   const items = [];
   for (const o of race.racers) {
-    if (o === f || !o.alive) continue;
+    if (o === f || o.ruin !== f.ruin || !o.alive) continue;
     const s = View.toScreen(o.x, o.y);
     if (s.x > 10 && s.x < W - 10 && s.y > 0 && s.y < H) continue;
     const gap = (o.x - f.x) / PX_PER_M;
