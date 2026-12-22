@@ -55,8 +55,8 @@ const CFG_SCHEMA = [
 
   // ---------------- BIOME ---------------- bio: 패널에서 바이옴별로 묶는 표시
   { tab: 'BIOME', key: 'biomes', type: 'bool', def: true, apply: 'restart', label: '바이옴 시스템', desc: 'OFF면 LAB 04와 같은 트랙 · 물리로 달린다.' },
-  { tab: 'BIOME', key: 'biomeForce', type: 'select', options: ['AUTO', 'ORIGINAL', 'CITY', 'SPACE', 'VOLCANO', 'SKY', 'ICE'], def: 'AUTO', apply: 'next', label: '바이옴 강제', desc: 'AUTO = R1 ORIGINAL 뒤 섞인 순서. 하나를 고르면 앞으로 만들어지는 라운드가 모두 그 바이옴.' },
-  { tab: 'BIOME', key: 'biomeShuffle', type: 'bool', def: true, apply: 'next', label: '바이옴 셔플', desc: 'OFF면 ORIGINAL → CITY → SPACE → VOLCANO → SKY → ICE 순서로 돈다.' },
+  { tab: 'BIOME', key: 'biomeForce', type: 'select', options: ['AUTO', 'ORIGINAL', 'CITY', 'SPACE', 'VOLCANO', 'SKY', 'ICE', 'OCEAN'], def: 'AUTO', apply: 'next', label: '바이옴 강제', desc: 'AUTO = R1 ORIGINAL 뒤 섞인 순서. 하나를 고르면 앞으로 만들어지는 라운드가 모두 그 바이옴.' },
+  { tab: 'BIOME', key: 'biomeShuffle', type: 'bool', def: true, apply: 'next', label: '바이옴 셔플', desc: 'OFF면 ORIGINAL → CITY → SPACE → VOLCANO → SKY → ICE → OCEAN 순서로 돈다.' },
   { tab: 'BIOME', key: 'racerArt', type: 'bool', def: true, apply: 'live', label: '캐릭터 · 코인 그래픽 모듈', desc: 'Codex가 만든 ExoRacerArt (눈 표정 · 새 코인). OFF이거나 오류가 나면 LAB 05 그림.' },
   { tab: 'BIOME', key: 'art', type: 'bool', def: true, apply: 'live', label: '바이옴 그래픽 모듈', desc: 'Codex가 만든 ExoWorldArt. OFF이거나 모듈이 없으면 기본 배경으로 달린다.' },
   { tab: 'BIOME', key: 'artQuality', type: 'select', options: ['AUTO', 'HIGH', 'MEDIUM', 'LOW'], def: 'AUTO', apply: 'live', label: '배경 품질', desc: 'AUTO = PC는 HIGH, 터치 기기는 MEDIUM. 휴대폰이 버벅이면 LOW.' },
@@ -76,6 +76,8 @@ const CFG_SCHEMA = [
   { tab: 'BIOME', bio: 'SKY', key: 'gimSky', type: 'bool', def: true, apply: 'live', label: '자동 상승', desc: 'OFF면 오르막을 자기 힘과 가속 발판으로만 오른다.' },
   { tab: 'BIOME', bio: 'SKY', key: 'skyLift', type: 'range', min: 1500, max: 4500, step: 100, def: 2800, unit: 'px/s', apply: 'live', label: '상승 속도', desc: '오르막에서 저절로 여기까지 빨라진다 (2800 ≈ 336km/h).' },
   { tab: 'BIOME', bio: 'SKY', key: 'skyRise', type: 'range', min: 1500, max: 9000, step: 500, def: 4500, unit: 'px', apply: 'next', label: '상승 높이', desc: '4500 = 150m. 새로 만들어지는 SKY부터.' },
+  { tab: 'BIOME', bio: 'OCEAN', key: 'gimOcean', type: 'bool', def: true, apply: 'live', label: '해류 타기', desc: '도로에서 점프로 진입하고 흰 거품에서 다시 뛰면 가속이 이어진다.' },
+  { tab: 'BIOME', bio: 'OCEAN', key: 'flowSpeed', type: 'range', min: 3000, max: 4500, step: 100, def: 3600, unit: 'px/s', apply: 'live', label: '첫 해류 속도', desc: '연속으로 갈아탈 때마다 목표 속도가 450px/s씩 오른다.' },
   { tab: 'BIOME', bio: 'ICE', key: 'gimIce', type: 'bool', def: true, apply: 'live', label: '얼음 물리', desc: 'OFF면 지형은 그대로, 물리는 보통.' },
   { tab: 'BIOME', bio: 'ICE', key: 'iceRoll', type: 'range', min: 0, max: 1.5, step: 0.05, def: 0.15, unit: '×', apply: 'live', label: '구름 마찰', desc: '버튼을 뗐을 때 느려지는 정도.' },
   { tab: 'BIOME', bio: 'ICE', key: 'iceDrag', type: 'range', min: 0.2, max: 1.5, step: 0.05, def: 0.75, unit: '×', apply: 'live', label: '지상 저항', desc: '낮을수록 얻은 속도가 오래 간다.' },

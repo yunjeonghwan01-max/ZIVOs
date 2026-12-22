@@ -320,10 +320,10 @@ async function open(browser, opts = {}) {
   });
 
   // ---------- LAB 05 ----------
-  await test('바이옴: LAB 패널 버튼으로 6개를 각각 바로 시작 · 배경 모듈 상태 · 오류 없음 (모바일 터치)', async () => {
+  await test('바이옴: LAB 패널 버튼으로 7개를 각각 바로 시작 · 배경 모듈 상태 · 오류 없음 (모바일 터치)', async () => {
     const { ctx, page, errors } = await open(browser, { mobile: true });
     await page.evaluate(() => { Object.assign(RaceLab.CFG, { endless: true }); RaceLab.start('same'); RaceLab.sim(4); });
-    for (const b of ['CITY', 'SPACE', 'VOLCANO', 'SKY', 'ICE', 'ORIGINAL']) {
+    for (const b of ['CITY', 'SPACE', 'VOLCANO', 'SKY', 'ICE', 'OCEAN', 'ORIGINAL']) {
       await page.evaluate(() => { RaceLab.openPanel(); [...document.querySelectorAll('#lpTabs button')].find(x => x.textContent === 'BIOME').click(); });
       await page.tap(`#bioStart [data-biome=${b}]`);
       const s = await page.evaluate(() => { RaceLab.autopilot(true); RaceLab.sim(6); const r = RaceLab.race; return { b: r.zoneOf(r.player).biome, run: r.phase, st: RaceLab.Art.state.biome, on: RaceLab.Art.on, dead: RaceLab.Art.dead, coin: r.player.coinGot, q: RaceLab.Art.state.quality }; });
@@ -356,9 +356,9 @@ async function open(browser, opts = {}) {
     ok(s.got > 0 && s.n >= 20 && s.far > 60 && s.left === 0 && s.p === 100 && s.st >= 40, JSON.stringify(s)); ok(!errors.length, errors.join()); await ctx.close();
   });
 
-  await test('성능: 6개 바이옴 한 프레임 계산+그리기 시간 (모바일 화면)', async () => {
+  await test('성능: 7개 바이옴 한 프레임 계산+그리기 시간 (모바일 화면)', async () => {
     const { ctx, page } = await open(browser, { mobile: true, dpr: 2 });
-    const r = await page.evaluate(() => { const L = RaceLab, out = {}; L.CFG.endless = true; for (const b of ['ORIGINAL', 'CITY', 'SPACE', 'VOLCANO', 'SKY', 'ICE']) { L.start('same', b); L.autopilot(true); L.sim(3); const t = performance.now(); for (let i = 0; i < 90; i++) L.sim(1 / 60); out[b] = +((performance.now() - t) / 90).toFixed(1); } return out; });
+    const r = await page.evaluate(() => { const L = RaceLab, out = {}; L.CFG.endless = true; for (const b of ['ORIGINAL', 'CITY', 'SPACE', 'VOLCANO', 'SKY', 'ICE', 'OCEAN']) { L.start('same', b); L.autopilot(true); L.sim(3); const t = performance.now(); for (let i = 0; i < 90; i++) L.sim(1 / 60); out[b] = +((performance.now() - t) / 90).toFixed(1); } return out; });
     console.log('    ms/frame ' + JSON.stringify(r)); ok(Object.values(r).every(v => v < 40), JSON.stringify(r)); await ctx.close();
   });
 
@@ -451,7 +451,7 @@ async function open(browser, opts = {}) {
       const res = await page.evaluate(() => ({ st: RaceLab.state, n: document.querySelectorAll('#resRounds span').length, last: document.querySelector('#resRounds span:last-child').textContent, tips: [...document.querySelectorAll('#resTips button')].map(b => b.textContent).join('|'), best: RaceLab.Best.get(), score: RaceLab.race.score, scroll: document.getElementById('resRounds').scrollHeight > document.getElementById('resRounds').clientHeight }));
       ok(res.st === 'result' && res.n === 25 && /R25CRASH 탈락/.test(res.last) && /소리폭탄/.test(res.tips) && /ORIGINAL/.test(res.tips) && res.best === res.score && res.score === 48 && res.scroll, JSON.stringify(res)); await page.screenshot({ path: path.join(SHOT, 'result07_' + (mobile ? 'm' : 'd') + '.png') });
       const top = await page.evaluate(() => { const b = document.getElementById('btnRetrySame').getBoundingClientRect(), e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return e && e.id; }); ok(top === 'btnRetrySame', '다시 달리기가 바로 보인다 ' + top);
-      await page.click('#resTips button', { force: true }); ok(await page.evaluate(() => document.querySelectorAll('.gd-card').length === 11 && document.querySelector('.gd-card.on').dataset.guide === 'sound'), '가이드'); await page.click('#gdClose', { force: true });
+      await page.click('#resTips button', { force: true }); ok(await page.evaluate(() => document.querySelectorAll('.gd-card').length === 12 && document.querySelector('.gd-card.on').dataset.guide === 'sound'), '가이드'); await page.click('#gdClose', { force: true });
       await page.click('#btnRetrySame', { force: true }); ok(await clean(), '다시 달리기'); await page.evaluate(() => RaceLab.pause()); await page.click('#btnPauseHome', { force: true }); ok(await page.evaluate(() => RaceLab.state === 'title' && !RaceLab.race && /최고 기록 48 PT/.test(document.getElementById('titleBest').textContent)), '메인으로');
       await start(); ok(await tut(), '메인에서 다시 = 튜토리얼'); await page.evaluate(() => { let n = 0; while (RaceLab.race.step !== 'press' && n++ < 2000) RaceLab.sim(1 / 60); }); ok(await page.evaluate(() => !!document.querySelector('.tut-on')), '버튼 강조');
       if (mobile) await page.tap('#skipBtn'); else await page.keyboard.press('Escape'); ok(await clean(), '건너뛰기'); ok(!errors.length, errors.join()); await ctx.close();

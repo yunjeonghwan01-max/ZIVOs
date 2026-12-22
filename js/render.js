@@ -610,7 +610,7 @@ function drawTag(r, race, hideName, big, z) {
 // 착지 타이밍 링 (전시판 그대로, 플레이어만)
 function drawCue(r, T) {
   const pr = r.pred;
-  if (!pr || !r.airHeld || !r.holding || r.airTime < 0.12 || r.state !== 'race') return;
+  if (r.flowTarget || !pr || !r.airHeld || !r.holding || r.airTime < 0.12 || r.state !== 'race') return;
   // 링은 실제로 떼는 순간 기준(중력 1배)이어야 하므로 다시 계산
   const p1 = r.predictLanding(T, 1) || pr;
   const t = p1.t, pw = CFG.perfectWin;
@@ -692,7 +692,7 @@ function renderWorld(race) {
   drawStands(W0, vb);
   drawTerrain(W0.terrain, vb, hue, W0);
   drawPads(W0, vb, race.player.id);
-  drawZones(W0, vb);
+  drawZones(W0, vb, race.player);
   drawSigns(W0, vb);
   drawFinish(W0, vb, race);
   drawFinishFloor(W0, vb);

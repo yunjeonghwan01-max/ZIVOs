@@ -14,6 +14,7 @@ const GUIDE = {
   SPACE: { mark: '🪐', tip: '중력이 약한 곳에서는 점프! 나는 동안 계속 빨라진다.', more: '중력이 강한 곳은 몸이 무거워져 땅에서 겨룬다.' },
   VOLCANO: { mark: '🌋', tip: '붉은 분화구는 점프, 검은 분화구는 그대로 달리기.', more: '붉은 곳은 슈퍼점프 + 가속, 검은 곳에서 뛰면 폭발해 잠깐 멈춘다.' },
   SKY: { mark: '☁️', tip: '높이 솟은 뒤 결승선까지 쭉 내리막!', more: '내려오는 동안 붙은 속도로 순위를 뒤집자.' },
+  OCEAN: { mark: '🌊', tip: '점프로 해류를 타고 흰 거품에서 다시 점프!', more: '세 번까지 더 빨라져요. 놓치면 도로에서 다시 도전하세요.' },
   ICE: { mark: '❄️', tip: '가속은 약하지만 한번 붙은 속도가 오래 간다.', more: '내리막과 PERFECT로 속도를 벌어 미끄러지자.' },
 };
 const guideName = id => ITEMS[id] ? ITEMS[id].label : id;
@@ -76,6 +77,16 @@ const GUIDE_ART = {
     guideWord(g, 'JUMP', w * 0.28, h * 0.22, h * 0.13, '#ffd84a'); guideWord(g, '✕', w * 0.7, h * 0.3, h * 0.17, '#ff3b5c'); return [w * (u * 1.1 - 0.05), hop(0.28, 0.56, 0.5)];
   },
   SKY(g, u, t, w, h, G, r, hop, ground) { const x = w * u * 1.05; return [x, ground(Math.min(x, w)) - r]; },
+  OCEAN(g, u, t, w, h, G, r, hop) {
+    const y = G - h * 0.29;
+    g.fillStyle = '#43fff0';
+    g.fillRect(w * 0.26, y, w * 0.32, 6);
+    g.fillRect(w * 0.76, y, w * 0.24, 6);
+    guideWord(g, '▲', w * 0.53, y, 13, '#fff');
+    const rise = clamp((u - 0.09) / 0.21, 0, 1);
+    const base = hop(0.09, 0.32, 0.17) - rise * (G - y);
+    return [w * u, base + hop(0.52, 0.82, 0.23) - (G - r)];
+  },
   ICE(g, u, t, w, h, G, r, hop, ground) {
     const x = w * (u < 0.3 ? u * u * 3.9 : 0.35 + (u - 0.3) * 0.95), y = ground(Math.min(x, w)); g.strokeStyle = '#fff'; g.lineWidth = 3;
     for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(x - r * (1 + i), y - i * 5); g.lineTo(x - r * (2.4 + i), y - i * 5); g.stroke(); }

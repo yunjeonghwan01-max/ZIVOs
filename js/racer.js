@@ -67,6 +67,7 @@ class Racer {
     this.slip = 0; this.slipT = 0; this.bumpT = -9; // 슬립스트림(0~1) · 마지막 몸싸움 시각
     this.thrustMul = 1; this.dragMul = 1; this.rubberMistake = 0;   // 경쟁 유지 보정 / 역할용
     this.env = Object.assign({}, ENV0);     // 지금 있는 곳의 물리 (biome.js)
+    this.current = null; this.flowTarget = null; this.flowChain = 0;
     this.brakeT = 0; this.superAir = false; // 감속 발판을 밟은 뒤 · 분화구 슈퍼점프 중
     this.coins = CFG.coinStart; this.coinGot = 0; this.coinStole = 0; this.coinLost = 0; this.coinMul = 1;
     this.nextFin = o.nextFin || 0;          // 다음에 통과해야 할 결승선 번호
@@ -126,9 +127,16 @@ class Racer {
     const holding = control && this.holding;
 
     this.x0 = this.x; this.y0 = this.y;       // 점프의 미세 이동도 결승선·접촉 판정에 포함되도록 먼저 기록
+    if (this.current && (!CFG.gimOcean || !this.grounded || !control || this.fx.stun)) this.dropFlow();
+    if (this.flowTarget && (!CFG.gimOcean || !control || this.fx.stun)) {
+      this.flowTarget = null;
+      this.flowChain = 0;
+    }
     // 수동 점프 (지상에서만, 쿨다운). 입력은 짧게 버퍼링되어 착지 직전에 눌러도 들어간다
-    if (control && this.jumpReq > 0 && CFG.manualJump && (this.grounded || this.airTime < this.coyote && this.noSnapT <= 0) && this.jumpCd <= 0) { const c = CFG.gimVolcano && craterAt(world, this.x); if (c) this.craterJump(c); else this.doJump(); }
+    if (control && this.jumpReq > 0 && CFG.manualJump && (this.grounded || this.airTime < this.coyote && this.noSnapT <= 0) && this.jumpCd <= 0) { const c = CFG.gimVolcano && craterAt(world, this.x); if (c) this.craterJump(c); else this.doJump(world); }
 
+    // 물줄기 사이에서는 해류가 밀어 준 속도를 더 오래 유지한다.
+    if (this.flowTarget && this.flowChain) this.env.ad = 0.35;
     const n = clamp(Math.ceil(this.speed * dt / (R * 0.35)), 2, 16);
     const h = dt / n;
     for (let i = 0; i < n; i++) this.substep(h, holding, world.terrain);
@@ -155,7 +163,15 @@ class Racer {
     if (this.trail.length > (this.isPlayer ? 60 : 36)) this.trail.splice(0, 2);
   }
 
-  doJump() {
+  doJump(world) {
+    const next = world && world.env && currentAhead(world.env.zoneAt(this.x), this);
+    this.flowTarget = null;
+    if (next) {
+      const [start, end] = flowWindow(next, this.current);
+      if (this.x >= start && this.x <= end) this.flowTarget = next;
+    }
+    if (!this.current || !this.flowTarget) this.flowChain = 0;
+    this.current = null;
     const J = CFG.jumpPower;
     this.vx += this.nx * J; this.vy += this.ny * J;
     this.grounded = false; this.noSnapT = 0.22; this.airTime = 0.01;
@@ -178,10 +194,33 @@ class Racer {
     Bus.emit('crater', this, c);
   }
 
+  dropFlow() {
+    this.current = null;
+    this.flowChain = 0;
+    this.grounded = false;
+    this.airTime = 0;
+    this.noSnapT = Math.max(0.12, this.noSnapT);
+    this.resetAir();
+  }
+
+  // 해류 위도 점프할 수 있는 면이다. 끝을 지나면 접선 속도로 자유 낙하한다.
+  rideFlow(h, T) {
+    const target = CFG.flowSpeed + (this.flowChain - 1) * 450;
+    const speed = Math.min(MAX_SPEED, this.speed + clamp(target - this.speed, -900 * h, 5200 * h));
+    this.x += speed * this.tx * h;
+    const slope = T.slopeAt(this.x);
+    this.tx = 1 / Math.hypot(1, slope); this.ty = slope * this.tx;
+    this.nx = this.ty; this.ny = -this.tx;
+    this.vx = speed * this.tx; this.vy = speed * this.ty;
+    this.y = T.heightAt(this.x) - FLOW_HEIGHT - R;
+    if (this.x >= this.current.x2) this.dropFlow();
+  }
+
   // 직접 점프한 동안의 공중 추진 (저중력 · 화산)
   airPush() { return this.manualAir && this.state === 'race' && !this.fx.stun ? CFG.thrust * this.thrustMul * this.itemThrust * this.coinMul * this.env.air : 0; }
 
   substep(h, holding, T) {
+    if (this.current) { this.rideFlow(h, T); return; }
     const E = this.env;
     let g = G * (this.fx.stun ? Math.max(1, E.g) : E.g);   // 스턴 중에는 저중력이어도 보통 속도로 떨어진다
     if (!this.grounded && this.airTime > 0.08) {
@@ -217,6 +256,23 @@ class Racer {
     // 지형 충돌
     const hgt = T.heightAt(this.x);
     let hit = false, nx = 0, ny = -1;
+    if (this.flowTarget) {
+      const c = this.flowTarget;
+      const depth = this.y + R - (hgt - FLOW_HEIGHT);
+      if (this.x >= c.x2 || (depth > 35 && this.vy >= this.vx * T.slopeAt(this.x))) {
+        this.flowTarget = null;
+        this.flowChain = 0;
+      } else if (this.x >= c.x1 && depth >= 0 && this.vy >= this.vx * T.slopeAt(this.x)) {
+        this.current = c; this.flowTarget = null; this.flowChain++;
+        this.grounded = true; this.airTime = 0; this.manualAir = false;
+        this.resetAir();
+        this.vx = Math.min(MAX_SPEED, this.vx + 700);
+        this.vy = 0;
+        this.rideFlow(0, T);
+        Bus.emit('current', this);
+        return;
+      }
+    }
     if (this.y > hgt) {
       const s = T.slopeAt(this.x), L = Math.hypot(1, s);
       nx = s / L; ny = -1 / L;
@@ -232,6 +288,7 @@ class Racer {
       }
     }
     if (hit) {
+      this.flowTarget = null; this.flowChain = 0;
       const vn = this.vx * nx + this.vy * ny;
       const wasAir = !this.grounded, airT = this.airTime;
       if (vn < 0) {
@@ -319,6 +376,8 @@ class Racer {
       vx += (push - vx * sp * kd) * h;
       vy += (g - vy * sp * kd) * h;
       x += vx * h; y += vy * h;
+      const c = this.flowTarget;
+      if (c && x >= c.x1 && x < c.x2 && vy >= vx * T.slopeAt(x) && y + R >= T.heightAt(x) - FLOW_HEIGHT) return { t, x, y };
       if (y + R * 0.95 >= T.heightAt(x)) return { t, x, y };
     }
     return null;

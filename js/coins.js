@@ -31,6 +31,15 @@ class CoinSystem {
   walk(g, w, T) {
     if (w.env) w.env.at(g.x, g.env);
     const marks = this.race.gen.marks || []; while (marks.length && marks[0].x < g.x - 60) marks.shift();
+    const currents = w.env && w.env.zoneAt(g.x).currents;
+    if (currents && CFG.gimOcean) for (const c of currents) {
+      if (c.laid || g.x < c.x1) continue;
+      c.laid = true;
+      for (let i = 0; i < 5; i++) {
+        const x = c.x1 + 1800 + i * 175;
+        this.put(x, T.heightAt(x) - FLOW_HEIGHT - R, true);
+      }
+    }
     const cold = CFG.gimVolcano && craterAt(w, g.x);
     if (cold && !cold.hot && !cold.laid) { cold.laid = true; for (let i = 0; i < 5; i++) { const x = lerp(cold.x1, cold.x2, (i + 0.5) / 5); this.list.push({ x, y: T.heightAt(x) - 34, air: false, t: null }); } }   // 바닥 코인 = 뛰지 말고 그대로 달려라
     if (g.grounded) {

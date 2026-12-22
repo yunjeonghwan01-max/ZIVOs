@@ -5,11 +5,11 @@
 //  → 플레이어가 먼저 넘어가도 뒤에 있는 AI는 아직 이전 바이옴을 달린다.
 //  CFG.biomes 가 꺼져 있으면 이 파일은 아무것도 바꾸지 않는다 (LAB 04와 같은 레이스).
 // =====================================================================
-const BIOMES = ['ORIGINAL', 'CITY', 'SPACE', 'VOLCANO', 'SKY', 'ICE'];
+const BIOMES = ['ORIGINAL', 'CITY', 'SPACE', 'VOLCANO', 'SKY', 'ICE', 'OCEAN'];
 const ENTRY = 900;      // 결승선을 넘은 뒤 새 물리가 다 켜지기까지(px)
 const GRAV_RAMP = 700;  // 중력 구간 양 끝에서 서서히 바뀌는 길이(px)
 
-// ---------- 순서: R1 ORIGINAL → 나머지 5개 셔플 → 6개 재셔플 (연속 중복 없음) ----------
+// ---------- 순서: R1 ORIGINAL → 나머지 6개 셔플 → 7개 재셔플 (연속 중복 없음) ----------
 class BiomePlan {
   constructor(seed, first) { this.rng = mulberry32(seed ^ 0x6b10e5); this.chosen = !!first; this.first = first || 'ORIGINAL'; this.seq = [this.first]; this.picked = {}; }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = this.rng.int(0, i); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -23,7 +23,7 @@ class BiomePlan {
     if (this.picked[i]) return this.picked[i];                       // LAB에서 직접 고른 다음 바이옴
     if (i === 0 && this.chosen) return this.first;     // LAB '여기서 바로 시작'
     if (CFG.biomeForce !== 'AUTO') return CFG.biomeForce;
-    return CFG.biomeShuffle ? this.seq[i] : BIOMES[(BIOMES.indexOf(this.first) + i) % 6];
+    return CFG.biomeShuffle ? this.seq[i] : BIOMES[(BIOMES.indexOf(this.first) + i) % BIOMES.length];
   }
 }
 
@@ -60,6 +60,21 @@ class BiomeEnv {
   altitude(x, y) { const z = this.zoneAt(x); if (z.biome !== 'SKY' || z.endY === undefined) return 0; const b = x < z.peakX ? z.startY : z.endY; return clamp((b - y) / Math.max(1, b - z.peakY), 0, 1); }
 }
 function craterAt(world, x) { return world.craters && world.craters.find(c => x >= c.x1 && x <= c.x2) || null; }
+
+// 해류의 높이와 이륙 구간을 물리, AI, 표식이 공유한다.
+const FLOW_HEIGHT = 132;
+const FLOW_FOAM = 1250;
+function currentAhead(zone, rider) {
+  if (!zone.currents || !CFG.gimOcean) return null;
+  if (rider.current) {
+    const next = zone.currents[rider.current.index + 1];
+    return next && next.link ? next : null;
+  }
+  return zone.currents.find(c => rider.x <= c.x1 + 120) || null;
+}
+function flowWindow(c, riding) {
+  return riding ? [c.x1 - c.gap - FLOW_FOAM, c.x1 - c.gap] : [c.x1 - 850, c.x1 + 120];
+}
 
 // ---------- 지형 ----------
 const ORIGINAL_TABLE = { flatrun: 1.4, climb: 1.5, rollers: 1.6, steepdrop: 1, mega: 0.8, kicker: 1, downhill: 1.4, valley: 0.9, jumppad: 0.7, speedway: 0.8, stairs: 0.5, bigdrop: 0.6, hops: 1.8 };
@@ -101,6 +116,7 @@ class BiomeGen extends TrackGen {
     const z = this.zone;
     if (!z.begun) { z.begun = true; if (z.biome === 'SKY') { this.ascent(z); return; } if (z.biome === 'VOLCANO' && !this.craterId) { this.hotCrater(); return; } if (z.biome === 'ICE') { this.iceEntry(); return; } }   // 붉은 분화구를 먼저 만난다
     if (this.nextFin - this.x < FIN_APPROACH) { this.finishStraight(); return; }
+    if (z.biome === 'OCEAN') { this.swell(z); return; }
     if (z.biome === 'SPACE') { this.spaceNext(z); return; }
     const table = z.biome === 'ORIGINAL' ? (this.table === TRACK_PRESETS.MIXED ? ORIGINAL_TABLE : this.table) : BIOME_TABLE[z.biome];
     const ban = n => n === this.recent[0] || (JUMPY.has(n) && this.recent.slice(0, 2).some(q => JUMPY.has(q)));
@@ -181,6 +197,21 @@ class BiomeGen extends TrackGen {
   curve() { for (let i = this.ri(2, 3); i > 0; i--) { this.seg(this.r(600, 900), this.r(0.6, 0.9)); this.hold(this.r(200, 500)); this.seg(this.r(700, 1000), this.r(0.06, 0.16)); } }
   skyPads() { this.seg(300, 0.22); const a = this.x; for (let i = 0; i < 2; i++) this.pad(a + 200 + i * 1100, a + 370 + i * 1100, 'speed'); this.hold(2600); }
 
+  // OCEAN: 세 굽이마다 낮은 파도로 돌아와 다음 연속 점프를 준비한다.
+  swell(z) {
+    if (!z.currents) z.currents = [];
+    const index = z.currents.length, first = index % 3 === 0;
+    if (first) {
+      this.seg(400, 0.02);
+      this.wave(index ? 2200 : 1500, 75, 0.02);
+    }
+    const gap = 960, x1 = this.x + gap;
+    this.wave(this.ri(590, 640) * STEP, this.r(165, 255), 0.02);
+    const c = { index, gap, x1, x2: this.x, link: !first };
+    z.currents.push(c);
+    this.mark(x1 - 420);
+  }
+
   // ---- ICE: 속도를 모아 접선 방향으로 날아오른다 ----
   iceEntry() { this.seg(ENTRY, 0.2); this.seg(400, 0.6); this.hold(1500); this.seg(700, 0.03); this.hold(3000); this.seg(300, 0.06); }   // 내리막에서 속도를 얻고, 이어지는 긴 평지에서 그 속도가 남는 것을 느낀다
   halfpipe() { this.seg(300, 0.06); this.seg(600, this.r(0.95, 1.2)); this.hold(this.r(300, 600)); this.seg(1200, -this.r(0.75, 1)); this.hold(60); this.drop(this.r(160, 320), 0.42); this.seg(200, 0.45); this.hold(this.r(2800, 3600)); this.seg(900, 0.08); }
@@ -196,6 +227,15 @@ const BiomeAI = {
   ground(b, r, race) {
     const w = race.world, rng = b.r2, sk = b.sk, ahead = r.vx * 0.95;
     if (!w.zones) return 0;
+    const flow = currentAhead(w.env.zoneAt(r.x), r);
+    if (flow && flow.x1 - r.x < 3200) {
+      if (b.flow !== flow || b.flowFrom !== r.current) {
+        b.flow = flow; b.flowFrom = r.current;
+        const [start, end] = flowWindow(flow, r.current);
+        b.flowJump = rng() < lerp(0.32, 0.92, sk) ? lerp(start, end, rng.range(0.22, 0.77)) : Infinity;
+      }
+      return r.x >= b.flowJump ? 2 : 1;
+    }
     if (CFG.gimCity) for (const p of w.pads) {
       if (p.type !== 'slow' || p.x1 < r.x || p.x1 - r.x > 1900) continue;
       if (b.brakeId !== p.id) { b.brakeId = p.id; b.brakeGo = rng() < lerp(0.3, 0.97, sk); b.brakeErr = rng.gauss() * lerp(150, 35, sk); }

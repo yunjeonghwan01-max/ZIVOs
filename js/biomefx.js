@@ -10,6 +10,7 @@ const BIOME_LOOK = {
   SPACE: { name: 'SPACE', col: '#b79bff', tip: '▲ 저중력은 점프하면 계속 가속 · ▼ 고중력은 부딪혀라', sky: [[250, 60, 10], [262, 55, 17], [285, 50, 27]], far: [255, 35, 24], top: [148, 82, 77], low: [185, 48, 53], edge: [155, 55, 54] },
   VOLCANO: { name: 'VOLCANO', col: '#ff9a4d', tip: '붉은 분화구는 점프! 검은 분화구는 그대로 달리기', sky: [[255, 45, 24], [330, 50, 38], [20, 85, 58]], far: [258, 35, 24], top: [253, 34, 59], low: [249, 37, 34], edge: [36, 100, 64] },
   SKY: { name: 'SKY', col: '#ffb27a', tip: '끝까지 치솟고, 결승선까지 쏟아져 내린다', sky: [[214, 80, 60], [202, 85, 76], [190, 80, 90]], far: [205, 60, 90], top: [31, 100, 70], low: [351, 81, 66], edge: [17, 100, 64] },
+  OCEAN: { name: 'OCEAN', col: '#56fff0', tip: '점프로 해류를 타고 흰 거품에서 다시 점프!', sky: [[182, 93, 70], [205, 94, 43], [231, 83, 22]], far: [212, 72, 40], top: [198, 78, 57], low: [238, 61, 32], edge: [171, 91, 72] },
   ICE: { name: 'ICE', col: '#8af0ff', tip: '한번 붙은 속도가 오래 간다', sky: [[214, 70, 48], [198, 75, 70], [185, 70, 88]], far: [205, 45, 78], top: [176, 100, 86], low: [206, 82, 61], edge: [192, 96, 67] },
 };
 const css = (c, a = 1) => `hsla(${c[0]},${c[1]}%,${c[2]}%,${a})`;
@@ -72,10 +73,87 @@ function gate(T, x, text, sub, col) {
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 300); ctx.stroke(); ctx.beginPath(); ctx.rect(x - 190, y - 400, 380, 104); ctx.fill(); ctx.stroke();
   ctx.textAlign = 'center'; ctx.fillStyle = col; ctx.font = `40px ${F_NUM}`; ctx.fillText(text, x, y - 352); ctx.fillStyle = '#fff'; ctx.font = `24px ${F_KR}`; ctx.fillText(sub, x, y - 314);
 }
-function drawZones(world, vb) {
+// 파란 띠의 윗면이 실제 해류 높이다. 점프할 곳만 하얀 거품으로 밝힌다.
+function drawFlowJump(T, a, b, height, t) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  surfPath(T, a, b, height - 6);
+  ctx.strokeStyle = '#064b88'; ctx.lineWidth = 23; ctx.stroke();
+  ctx.strokeStyle = '#e9ffff'; ctx.lineWidth = 14; ctx.stroke();
+  for (let i = 0; i < 34; i++) {
+    const x = lerp(a, b, (i * 0.618 + t * 0.38) % 1);
+    const phase = (t * 1.4 + i * 0.31) % 1;
+    const y = T.heightAt(x) - height - phase * phase * 48;
+    ctx.fillStyle = '#ecffff';
+    ctx.globalAlpha = 1 - phase;
+    ctx.beginPath(); ctx.arc(x, y, 4 + i % 8, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  for (let x = a + 75; x < b; x += 150) {
+    const y = T.heightAt(x) - height + 29;
+    ctx.beginPath(); ctx.moveTo(x - 19, y + 6); ctx.lineTo(x, y - 7); ctx.lineTo(x + 19, y + 6);
+    ctx.lineWidth = 12; ctx.strokeStyle = '#075093'; ctx.stroke();
+    ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.stroke();
+  }
+  const x = a + 180, y = T.heightAt(x) - height - 72 - 7 * Math.sin(t * 6);
+  ctx.textAlign = 'center'; ctx.font = 'bold 38px ' + F_NUM;
+  ctx.strokeStyle = '#072b62'; ctx.lineWidth = 11; ctx.strokeText('JUMP ↑', x, y);
+  ctx.fillStyle = '#fff'; ctx.fillText('JUMP ↑', x, y);
+  ctx.restore();
+}
+function drawCurrents(T, vb, currents, t, player) {
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const c of currents) {
+    if (c.x2 < vb.l || c.x1 > vb.r + 900) continue;
+    const a = Math.max(c.x1, vb.l - 40), b = Math.min(c.x2, vb.r + 40);
+    if (a < b) {
+      surfPath(T, a, b, FLOW_HEIGHT - 21);
+      for (const [width, color] of [[69, '#42fff54d'], [52, '#0648a3cf'], [43, '#0acbea'], [29, '#2ffaea']]) {
+        ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke();
+      }
+      surfPath(T, a, b, FLOW_HEIGHT);
+      ctx.lineWidth = 6; ctx.strokeStyle = '#acfff9'; ctx.stroke();
+      ctx.setLineDash([96, 56, 28, 100]); ctx.lineDashOffset = -t * 580;
+      surfPath(T, a, b, FLOW_HEIGHT - 38);
+      ctx.lineWidth = 4; ctx.strokeStyle = '#c9ffff'; ctx.stroke();
+      ctx.setLineDash([]);
+      const next = currents[c.index + 1];
+      const showFoam = next && next.link && (player.current === c || player.flowTarget === c);
+      for (let x = c.x1 + (t * 460) % 254; x < b; x += 254) {
+        if (x < a || showFoam && x > c.x2 - FLOW_FOAM) continue;
+        const y = T.heightAt(x) - FLOW_HEIGHT + 21;
+        ctx.beginPath();
+        for (const dx of [-17, 0]) {
+          ctx.moveTo(x + dx - 9, y - 10); ctx.lineTo(x + dx + 5, y); ctx.lineTo(x + dx - 9, y + 10);
+        }
+        ctx.lineWidth = 7; ctx.strokeStyle = '#0077b6'; ctx.stroke();
+      }
+      if (showFoam && c.x2 - FLOW_FOAM < vb.r) {
+        drawFlowJump(T, ...flowWindow(next, true), FLOW_HEIGHT, t);
+      }
+    }
+    if (!player.current && !player.flowTarget && c.x1 + 120 > vb.l) drawFlowJump(T, ...flowWindow(c, false), 0, t);
+  }
+  ctx.restore();
+}
+Bus.on('current', r => {
+  if (!r.isPlayer) return;
+  burst(r.x, r.y + R, 24, { angle: Math.PI, spread: 0.8, min: 350, max: 1100, cols: ['#46ffeb', '#fff', '#66ddff'], type: 'spark' });
+  wave(r.x, r.y, '#71fff1', 950, 8);
+  pop('FLOW ×' + r.flowChain, '#64fff0', 39);
+  FX.boostVis = 0.9; FX.zoomKick = -0.06;
+  sfx('pad', 'speed');
+});
+
+function drawZones(world, vb, player) {
   if (!world.zones) return;
   const T = world.terrain, t = View.time;
   ctx.save();
+  if (CFG.gimOcean) for (const z of world.zones) {
+    if (z.currents) drawCurrents(T, vb, z.currents, Art.state.time, player);
+  }
   for (const z of world.zones) for (const s of z.subs) {
     if (s.x2 < vb.l - 200 || s.x1 > vb.r + 200) continue;
     const a = Math.max(vb.l, s.x1), b = Math.min(vb.r, s.x2);
