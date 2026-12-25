@@ -44,9 +44,9 @@ class Control {
       this.want = false;
     } else if (this.want && r.grounded) r.jumpReq = Math.max(r.jumpReq, 0.05);   // 쿨다운 중에 눌러 기다리면 끝나는 순간 뛴다
     this.was = down;
-    // 하강 가속 제한: A = 최고점까지 · B = 유예시간만. 분화구 슈퍼점프는 B도 최고점까지 (떼었다 다시 누르면 바로 가속)
+    // 하강 가속 제한: A = 최고점까지 · B = 유예시간만. 분화구 슈퍼점프와 슈퍼점프 아이템은 B도 최고점까지 (떼었다 다시 누르면 바로 가속)
     const A = CFG.ctlMode === 'AUTO A', up = Control.rising(r);
-    const lock = A ? (r.manualAir || r.superAir) && up : this.hop && (r.superAir ? up : this.t < CFG.ctlGrace);
+    const lock = r.fx.superjump && up || (A ? (r.manualAir || r.superAir) && up : this.hop && (r.superAir ? up : this.t < CFG.ctlGrace));
     this.dive = down && this.live && !lock;
     r.holding = r.grounded || r.airTime + dt < AIR_T ? !r.braking : this.dive;
   }

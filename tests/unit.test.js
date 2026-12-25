@@ -507,8 +507,8 @@ test('아이템 보관함: 최대 2칸 · E=앞칸 · Q=교체 · 빈칸/카운�
   assert(I.use(p)); assert(p.fx.bubble && !p.bag.length);
 });
 
-test('아이템 공용 구조: 플레이어가 아닌 레이서도 같은 함수로 6종을 쓴다', () => {
-  for (const id of ['nitro', 'bubble', 'missile', 'sound', 'stealth', 'sand']) {
+test('아이템 공용 구조: 플레이어가 아닌 레이서도 같은 함수로 모든 종류를 쓴다', () => {
+  for (const id of ['nitro', 'bubble', 'missile', 'sound', 'stealth', 'sand', 'superjump']) {
     const { race, add, use, go, ev } = ilab(); const a = add('AI', -2300, 1200);
     assert(use(a, id)); go(1.2);
     assert(ev.some(e => e[0] === 'itemFire' && e[1] === a && e[2] === id), id); assert.strictEqual(race.stats.item.used[id], undefined, '플레이어 통계에 섞임');
@@ -690,7 +690,7 @@ test('소리폭탄: 높이 날아가고, 떨어진 뒤 0.5초 동안 눌러도 �
 });
 
 test('회귀: 바이옴 · 코인을 끄면 LAB 04와 완전히 같은 레이스 (AI 아이템 포함 · 100초)', () => {
-  const run = mk => { const g = mk(); g.CFG.endless = true; g.CFG.sandOdds = 0; const race = new g.Race(515), p = race.player; p.brain = new g.AIBrain(g.mulberry32(3), 'steady'); for (let i = 0; i < 60 * 100; i++) { p.brain.think(p, race, DT); race.update(DT); } return race.racers.map(r => [r.name, r.x, r.y, r.dur].join()).join('|'); };
+  const run = mk => { const g = mk(); g.CFG.endless = true; g.CFG.sandOdds = g.CFG.sjOdds = 0; const race = new g.Race(515), p = race.player; p.brain = new g.AIBrain(g.mulberry32(3), 'steady'); for (let i = 0; i < 60 * 100; i++) { p.brain.think(p, race, DT); race.update(DT); } return race.racers.map(r => [r.name, r.x, r.y, r.dur].join()).join('|'); };
   assert.strictEqual(run(base), run(require('../lab/race-04/tests/sim-harness.js')));
 });
 
@@ -720,7 +720,7 @@ test('확률: 순위 표 그대로 · 역할 가중치는 곱한 뒤 합 100% ·
   const g = base(), race = new g.Race(8), I = race.items, L = race.racers; race.phase = 'run'; L.forEach((r, i) => { r.x = 9000 - i * 100; r.role = null; });
   assert(I.odds(race.player)[5] > 0);
   assert(Math.abs(I.odds(race.player).reduce((a, b) => a + b) - 1) < 1e-9);
-  g.CFG.sandOdds = 0;
+  g.CFG.sandOdds = g.CFG.sjOdds = 0;
   assert.strictEqual(I.odds(race.player)[5], 0);
   const at = (r, rank) => { const o = L.filter(q => q !== r); o.splice(rank - 1, 0, r); o.forEach((q, i) => { q.x = 9000 - i * 100; }); return [...I.odds(r)].slice(0, 5).map(v => +(v * 100).toFixed(6)); }, ai = L.find(r => r.brain);
   for (const r of [ai, race.player]) { assert.deepStrictEqual(at(r, 1), [10, 25, 0, 50, 15]); assert.deepStrictEqual(at(r, 4), [20, 25, 20, 20, 15]); assert.deepStrictEqual(at(r, 5), [30, 10, 30, 10, 20]); assert.deepStrictEqual(at(r, 6), [40, 5, 25, 5, 25]); assert.deepStrictEqual(at(r, 8), [40, 5, 25, 5, 25]); }
@@ -735,12 +735,12 @@ function aiRace(preset, seeds, secs, each, over = {}) {
   const out = []; for (const s of seeds) { const g = base(); g.Config.applyItemPreset(preset); Object.assign(g.CFG, { endless: true }, over); const race = new g.Race(s), ev = []; g.Bus.on('itemUse', (r, id) => ev.push({ r, id, t: race.time })); const got = new Map(); g.Bus.on('itemGet', r => got.set(r, race.time));
     if (each) each(g, race, ev, got); run(g, race, secs, p => { p.holding = true; }); out.push({ g, race, ev, sum: race.stats.summary(race) }); } return out;
 }
-test('AI: 가진 것만 · 얻자마자 쓰지 않고 · 6종을 모두 쓴다 · 플레이어 집계와 섞이지 않는다', () => {
+test('AI: 가진 것만 · 얻자마자 쓰지 않고 · 모든 종류를 쓴다 · 플레이어 집계와 섞이지 않는다', () => {
   const ids = new Set(); let n = 0, fast = 0;
   for (const { race, sum } of aiRace('STRATEGY', [51, 52, 53], 100, (g, race, ev, got) => g.Bus.on('itemUse', (r, id) => { assert.strictEqual(r.bag[0], id); if (r.isPlayer) return; n++; ids.add(id); if (race.time - got.get(r) < 0.3 && r.bag.length === 1) fast++; }))) {
     const a = sum.itemAll.ai; assert(a.got > 5); assert.strictEqual(Object.values(sum.item.used).length, 0); assert.strictEqual(Object.values(a.byRank).reduce((s, o) => s + Object.values(o).reduce((p, v) => p + v, 0), 0), a.got); assert(race.racers.every(r => r.bag.length <= 2));
   }
-  assert(n > 20 && ids.size === 6, n + ' ' + [...ids]); assert.strictEqual(fast, 0, '얻자마자 사용');
+  assert(n > 20 && ids.size === 7, n + ' ' + [...ids]); assert.strictEqual(fast, 0, '얻자마자 사용');
 });
 
 test('AI 끄기: 사용 OFF면 갖고만 있다 · 무제한은 AI에게 적용되지 않는다 · AI 고정 아이템', () => {
@@ -824,6 +824,18 @@ test('CITY: 감속 발판은 22%쯤 느려지고 CRASH·내구도와 무관 · �
     put(p, pad.x1 - 300, race, 2100); const d = p.dur; let v = 0; for (let i = 0; i < 40; i++) { if (p.x < pad.x1) v = p.vx; p.holding = true; race.update(DT); } assert(p.vx < v * 0.86 && p.vx > v * 0.66 && p.dur === d, p.vx / v + '');
     put(p, pad.x1 - 900, race, 2100); pad.used.clear(); const got = []; g.Bus.on('pad', (r, q) => got.push(q.type)); p.holding = true; while (p.x < pad.x1 - 150) race.update(DT); p.doJump(); p.holding = false; for (let i = 0; i < 70; i++) race.update(DT); if (!got.includes('slow')) hops++; if (got.includes('speed')) boosts++; }
   assert(hops === 4 && boosts >= 3, hops + ' / ' + boosts);
+});
+
+test('슈퍼점프: 3초 넘게 아주 높이 · 앞으로 · 떨어지는 동안과 착지 뒤 ⚡ · 꾹 눌러도 3초 이상 · 내구도 그대로', () => {
+  for (const hold of [false, true]) for (const seed of [7, 21]) {
+    const { race, p } = solo('ORIGINAL', { items: true, cubeFirst: 999 }, seed); put(p, 20000, race, 2400);
+    for (let i = 0; i < 30; i++) { p.holding = true; race.update(DT); }
+    const d = p.dur, x0 = p.x, y0 = p.y, v0 = p.vx; p.bag = ['superjump']; assert(race.items.use(p) && p.fx.superjump && !p.grounded && p.vx > v0 + 400);
+    let t = 0, top = 0, falls = 0;
+    while (!p.grounded && t < 15) { p.holding = hold && p.vy > 0; const fell = p.vy > 0; race.update(DT); t += DT; top = Math.max(top, y0 - p.y); if (fell && !p.grounded) { falls++; assert(p.boostT > 0, '낙하 중 ⚡'); } }
+    assert(t >= 3 && top > 1500 && falls > 20 && p.x - x0 > 250 * 30, `hold ${hold} 체공 ${t.toFixed(2)}s 높이 ${top | 0} 거리 ${(p.x - x0) / 30 | 0}m`);
+    race.update(DT); assert(!p.fx.superjump && p.boostT > 1 && p.dur === d && p.state === 'race');
+  }
 });
 
 test('VOLCANO: 분화구는 거기서 직접 점프할 때만 · 붉은 곳 = 슈퍼점프+⚡ · 검은 곳 = 스턴, 내구도 그대로', () => {
@@ -964,7 +976,7 @@ const hop = (mode, hold, over) => { const o = pad1(Object.assign({ ctlMode: mode
 
 // LAB 07은 화산 · ICE 앞부분을 바꿨으므로 초반에 그 둘이 없는 Seed로 비교한다
 test('CLASSIC = LAB 05와 완전히 같은 레이스 (같은 입력 · 100초) · AI도 그대로', () => {
-  const run = (mk, via) => { const g = mk(); Object.assign(g.CFG, { endless: true, surviveRank: 5, perfectHold: 0, sandOdds: 0 }, via ? { ctlMode: 'CLASSIC', spaceAir: 0, volAir: 0, finishHeal: 1 } : {}); const race = new g.Race(617), p = race.player, b = g.mulberry32(3), ctl = via && new g.Control(); let on = true, n = 0;
+  const run = (mk, via) => { const g = mk(); Object.assign(g.CFG, { endless: true, surviveRank: 5, perfectHold: 0, sandOdds: 0, sjOdds: 0 }, via ? { ctlMode: 'CLASSIC', spaceAir: 0, volAir: 0, finishHeal: 1 } : {}); const race = new g.Race(617), p = race.player, b = g.mulberry32(3), ctl = via && new g.Control(); let on = true, n = 0;
     // LAB 05의 기존 6종 순서로 조작과 AI만 비교한다.
     if (via) race.plan.picked = ['ORIGINAL', 'SKY', 'CITY', 'SPACE', 'VOLCANO', 'ICE'];
     for (let i = 0; i < 6000; i++) { if (--n < 0) { on = !on; n = b.int(5, 90); } if (b() < 0.01) p.jumpReq = 0.12; if (via) ctl.drive(p, DT, on, false, true); else p.holding = on; race.update(DT); } return race.racers.map(r => [r.name, r.x, r.y, r.dur, r.coins].join()).join('|'); };

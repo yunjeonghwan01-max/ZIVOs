@@ -3,8 +3,9 @@
 //  아이템 연출 — 물리(items.js)의 상태를 보고 그린다. 원칙: 색이나 글자를 몰라도 '모양과 움직임'으로 구분된다.
 //   니트로 = 뒤로 뿜는 불기둥 / 버블 = 출렁이는 막 / 미사일 = 등에서 솟아 앞을 겨누는 로켓
 //   소리폭탄 = 네 박자로 조여 오는 원 + 이퀄라이저 + 음표 / 은신 = 유령 꼬리와 눈만 남은 몸
+//   슈퍼점프 = 지나온 길을 따라 지직거리는 초록 번개, 내려꽂히는 착지 번개
 // =====================================================================
-const IFX = { booms: [], beat: new Map(), icons: {}, warnAt: 0 };
+const IFX = { booms: [], bolts: [], beat: new Map(), icons: {}, warnAt: 0 };
 const INK = '#1a0630';
 
 // ---------------- 그림 부품 (g = 2D 컨텍스트, 원점 기준, s = 반지름) ----------------
@@ -50,6 +51,34 @@ function ghostPath(g, s, t = 0) {
   for (let i = 0; i < 3; i++) { const x = s * 0.75 - s * 0.5 * i; g.quadraticCurveTo(x - s * 0.12, s * (1.12 + 0.08 * Math.sin(t * 9 + i)), x - s * 0.25, s * 0.78); g.quadraticCurveTo(x - s * 0.38, s * 0.55, x - s * 0.5, s * 0.8); }
   g.closePath();
 }
+// 번개 한 줄기: 넓은 초록 빛 → 초록 → 흰 심. pts = [x0, y0, x1, y1, ...]
+function drawBolt(g, pts, w, a = 1) {
+  g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
+  g.globalAlpha = a * 0.3; g.strokeStyle = '#3dff7a'; g.lineWidth = w * 3.4; g.stroke();
+  g.globalAlpha = a; g.strokeStyle = '#22d85a'; g.lineWidth = w * 1.5; g.stroke(); g.strokeStyle = '#f2fff2'; g.lineWidth = w * 0.55; g.stroke(); g.restore();
+}
+// 두 점 사이 지그재그. 그릴 때마다 새로 만들어 지직거린다
+function zigzag(x0, y0, x1, y1, n, amp) {
+  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, pts = [x0, y0];
+  for (let i = 1; i < n; i++) { const o = rand(-amp, amp); pts.push(x0 + dx * i / n - dy / L * o, y0 + dy * i / n + dx / L * o); }
+  pts.push(x1, y1); return pts;
+}
+function drawZap(g, x, y, s, rot = 0) {             // 채운 ⚡ 하나 (빛 번짐 + 윤곽)
+  g.save(); g.translate(x, y); g.rotate(rot); g.beginPath();
+  for (const [a, b] of [[0.25, -1], [-0.5, 0.15], [-0.02, 0.15], [-0.3, 1], [0.5, -0.2], [0.04, -0.2]]) g.lineTo(a * s, b * s);
+  g.closePath(); g.lineJoin = 'round'; g.globalAlpha = 0.35; g.strokeStyle = '#3dff7a'; g.lineWidth = s * 0.55; g.stroke();
+  g.globalAlpha = 1; g.fillStyle = '#3dff7a'; g.fill(); g.strokeStyle = INK; g.lineWidth = s * 0.13; g.stroke(); g.restore();
+}
+function drawShoe(g, s) {                            // 앞코가 오른쪽인 운동화
+  const up = new Path2D(); up.moveTo(-s * 0.86, s * 0.3); up.lineTo(-s * 0.9, -s * 0.18); up.quadraticCurveTo(-s * 0.88, -s * 0.56, -s * 0.52, -s * 0.54);
+  up.lineTo(-s * 0.3, -s * 0.36); up.quadraticCurveTo(-s * 0.12, -s * 0.7, s * 0.08, -s * 0.52); up.lineTo(s * 0.38, -s * 0.14); up.quadraticCurveTo(s * 0.98, -s * 0.08, s * 1.0, s * 0.3); up.closePath();
+  g.fillStyle = '#f4f8ff'; g.fill(up); g.lineWidth = s * 0.12; g.strokeStyle = INK; g.stroke(up);
+  g.fillStyle = '#22d85a'; g.lineWidth = s * 0.06; g.beginPath();   // 옆면 번개 무늬
+  g.moveTo(-s * 0.7, s * 0.16); g.lineTo(-s * 0.16, -s * 0.24); g.lineTo(-s * 0.18, -s * 0.05); g.lineTo(s * 0.58, -s * 0.04); g.lineTo(-s * 0.02, s * 0.2); g.lineTo(s * 0.0, s * 0.04); g.closePath(); g.fill(); g.stroke();
+  g.lineWidth = s * 0.08; for (let i = 0; i < 3; i++) { const cx = -s * 0.14 + i * s * 0.15, cy = -s * 0.42 + i * s * 0.1; g.beginPath(); g.moveTo(cx - s * 0.08, cy - s * 0.05); g.lineTo(cx + s * 0.06, cy + s * 0.07); g.stroke(); }
+  const so = new Path2D(); so.moveTo(-s * 0.92, s * 0.26); so.lineTo(s * 1.03, s * 0.26); so.quadraticCurveTo(s * 1.1, s * 0.52, s * 0.86, s * 0.54); so.lineTo(-s * 0.8, s * 0.54); so.quadraticCurveTo(-s * 0.98, s * 0.52, -s * 0.92, s * 0.26); so.closePath();
+  g.fillStyle = '#fff'; g.fill(so); g.save(); g.clip(so); g.fillStyle = '#3dff7a'; g.fillRect(-s, s * 0.42, s * 2.2, s * 0.2); g.restore(); g.lineWidth = s * 0.12; g.stroke(so);
+}
 function drawItemIcon(g, id, x, y, s, t = 0) {
   g.save(); g.translate(x, y); g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = INK; g.lineWidth = s * 0.14;
   if (id === 'nitro') {
@@ -82,6 +111,11 @@ function drawItemIcon(g, id, x, y, s, t = 0) {
     g.fillStyle = INK; for (const d of [-1, 1]) { g.beginPath(); g.ellipse(d * s * 0.27 + s * 0.08, -s * 0.15, s * 0.12, s * 0.2, 0, 0, TAU); g.fill(); }
     g.fillStyle = '#ff9dd6'; for (const d of [-1, 1]) { g.beginPath(); g.ellipse(d * s * 0.47 + s * 0.08, s * 0.17, s * 0.12, s * 0.07, 0, 0, TAU); g.fill(); }
     g.strokeStyle = INK; g.lineWidth = s * 0.09; g.beginPath(); g.arc(s * 0.08, s * 0.1, s * 0.13, 0.2, Math.PI - 0.2); g.stroke();
+  } else if (id === 'superjump') {                   // 👟 + 밑창에서 내리치는 초록 번개 = 번개를 타고 솟는다
+    drawZap(g, -s * 0.42, s * 0.8, s * 0.46, 0.3); drawZap(g, s * 0.36, s * 0.86, s * 0.36, 0.15);
+    g.save(); g.translate(s * 0.02, -s * 0.12); g.rotate(-0.34); drawShoe(g, s * 0.92); g.restore();
+    g.fillStyle = '#eaffef'; g.strokeStyle = '#22d85a'; g.lineWidth = s * 0.05;
+    for (const [px, py, q] of [[s * 0.86, -s * 0.86, 0.22], [-s * 0.92, -s * 0.66, 0.15]]) { g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = s * q * (i % 2 ? 0.3 : 1); g.lineTo(px + Math.cos(a) * rr, py + Math.sin(a) * rr); } g.closePath(); g.fill(); g.stroke(); }
   }
   g.restore();
 }
@@ -161,6 +195,7 @@ function drawItemUnder(r, race) {
   const t = View.time, y = r.y + racerVisual(r).lift;
   if (r.cast && r.cast.id === 'sound') drawSoundRange(r, y, t);
   if (r.cast && r.cast.id === 'missile') drawAim(r, race);
+  if (r.fx.superjump) drawSuperJump(r, y);
   if (r.fx.nitro) {
     const e = r.fx.nitro, k = Math.min(1, e.t * 8, (e.T - e.t) * 4), z = itemZs(1, 1.5);
     ctx.save(); ctx.translate(r.x, y); ctx.rotate(Math.atan2(r.vy, r.vx));
@@ -171,6 +206,26 @@ function drawItemUnder(r, race) {
     ctx.restore();
   }
 }
+// 슈퍼점프: 지나온 길을 따라 지직거리는 번개 + 몸을 감싼 전기. 떨어지는 동안(⚡)은 더 굵고 많다
+function drawSuperJump(r, y) {
+  const z = itemZs(1, 1.6), fall = r.vy > 0, tr = r.trail, j = 16 * z, ar = R * (2.4 + 0.25 * Math.sin(View.time * 30));
+  const halo = ctx.createRadialGradient(r.x, y, R * 0.8, r.x, y, ar); halo.addColorStop(0, 'rgba(61,255,122,0.55)'); halo.addColorStop(1, 'rgba(61,255,122,0)');
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(r.x, y, ar, 0, TAU); ctx.fill();
+  for (let k = 0; k < 2; k++) {                       // 두 가닥이 꼬이며 지직거린다
+    const pts = [r.x, y]; for (let i = tr.length - 6; i >= 0 && pts.length < 30; i -= 4) pts.push(tr[i] + rand(-j, j), tr[i + 1] + rand(-j, j));
+    if (pts.length > 4) drawBolt(ctx, pts, (fall ? 11 : 8) * z * (k ? 0.55 : 1), fall ? 1 : 0.85);
+  }
+  for (let i = 0; i < (fall ? 6 : 3); i++) {
+    const a = rand(0, TAU), b = a + rand(0.7, 1.6), q = R * 1.45;
+    drawBolt(ctx, zigzag(r.x + Math.cos(a) * q, y + Math.sin(a) * q, r.x + Math.cos(b) * q, y + Math.sin(b) * q, 3, 12 * z), 3.4 * z);
+  }
+}
+// 땅 · 하늘의 번개 (발사 · 착지). 매 프레임 모양을 새로 그려 지직거린다
+function drawBolts() {
+  for (const b of IFX.bolts) { const k = b.t / b.T; if (Math.random() < 0.85) drawBolt(ctx, zigzag(b.x0, b.y0, b.x1, b.y1, b.n, b.amp), b.w * (1 - k * 0.6), 1 - k * k); }
+}
+function spawnBolt(x0, y0, x1, y1, w, T = 0.4) { const L = Math.hypot(x1 - x0, y1 - y0); IFX.bolts.push({ x0, y0, x1, y1, w, T, t: 0, n: Math.max(3, Math.round(L / 70)), amp: Math.min(60, L * 0.12) }); }
+
 // 소리폭탄 예고: 실제 판정 범위의 원 + 춤추는 이퀄라이저 + 발동 순간에 정확히 닫히는 고리
 function drawSoundRange(r, y, t) {
   const k = r.cast.t / r.cast.T, rad = CFG.soundRad * PX_PER_M, pulse = 1 - (k * 4) % 1, hue = 285;
@@ -289,6 +344,7 @@ function drawMissiles(race, vb) {
   }
 }
 function drawBooms() {
+  drawBolts();
   ctx.save();
   for (const b of IFX.booms) {
     const k = b.t / 0.75;
@@ -309,6 +365,7 @@ function spawnNote(x, y, vx, vy, size, life = 0.9) { spawnP({ x, y, vx, vy, life
 // 매 프레임: 시전 박자 · 꼬리 입자
 function updateItemFX(race, dt) {
   for (let i = IFX.booms.length - 1; i >= 0; i--) { IFX.booms[i].t += dt; if (IFX.booms[i].t > 0.75) IFX.booms.splice(i, 1); }
+  for (let i = IFX.bolts.length - 1; i >= 0; i--) if ((IFX.bolts[i].t += dt) > IFX.bolts[i].T) IFX.bolts.splice(i, 1);
   if (!race || dt <= 0) return;
   for (const r of race.racers) {
     if (!r.alive || !View.visible(r.x, r.y, 700)) continue;
@@ -322,6 +379,7 @@ function updateItemFX(race, dt) {
       }
     } else IFX.beat.delete(r.id);
     if (r.fx.nitro && Math.random() < dt * 90) { const f = r.forwardDir(); spawnP({ x: r.x - f.x * R * 2.4, y: r.y - f.y * R * 2.4, vx: r.vx * 0.35 - f.x * 300, vy: r.vy * 0.35 + rand(-150, 150), life: rand(0.2, 0.5), size: rand(4, 9), col: pick(['#ff7a1f', '#ffd23c']), type: 'spark', drag: 2 }); }
+    if (r.fx.superjump && Math.random() < dt * (r.vy > 0 ? 70 : 40)) spawnP({ x: r.x + rand(-R, R), y: r.y + rand(-R, R), vx: r.vx * 0.3 + rand(-160, 160), vy: rand(-160, 160), life: rand(0.2, 0.45), size: rand(3, 7), col: pick(['#3dff7a', '#b8ffc8', '#ffffff']), type: 'spark', drag: 3 });
     if (r.fx.slow && Math.random() < dt * 30) spawnP({ x: r.x + rand(-12, 12), y: r.y - R, vx: r.vx * 0.5, vy: rand(-200, -80), life: rand(0.3, 0.7), size: rand(8, 15), col: '#4a4058', type: 'shard', drag: 3 });
   }
   for (const m of race.items.missiles) if (m.ruin == race.player.ruin && View.visible(m.x, m.y, 300) && Math.random() < dt * 80) spawnP({ x: m.x - 40, y: m.y, vx: m.v * 0.25, vy: rand(-180, 20), life: rand(0.2, 0.5), size: rand(3, 8), col: pick(['#ff7a1f', '#ffd23c', '#fff']), type: 'spark', g: 500, drag: 2 });
@@ -349,6 +407,11 @@ Bus.on('itemFire', (r, id) => {
   else if (id === 'stealth') {
     sfx('stealth', v); wave(r.x, r.y, '#dfe6ff', 500, 6);
     for (let i = 0; i < 14; i++) spawnP({ x: r.x, y: r.y, vx: r.vx * 0.7 + rand(-260, 260), vy: rand(-320, 160), life: rand(0.3, 0.8), size: rand(6, 13), col: pick(['#dfe6ff', '#9fb0ff', '#ffffff']), type: 'shard', drag: 3 });
+  } else if (id === 'superjump') {
+    const gy = r.y + R; sfx('superjump', v); wave(r.x, gy, '#3dff7a', 1700, 14); wave(r.x, r.y, '#eaffef', 900, 8);
+    for (let i = 0; i < 4; i++) spawnBolt(r.x + rand(-20, 20), gy - 6, r.x + rand(-260, 160), gy + rand(20, 90), 7, 0.35);
+    burst(r.x, gy, 40, { angle: Math.PI / 2, spread: 1.3, min: 300, max: 1400, cols: ['#3dff7a', '#b8ffc8', '#fff'], type: 'spark', size: 7, life: 0.6, vx: r.vx * 0.3 });
+    if (me) { pop('SUPER JUMP! 👟⚡', '#3dff7a', 44); FX.shake += 12; FX.zoomKick = 0.08; buzz([30, 30, 60]); }
   } else if (id === 'missile') {
     sfx('missileGo', v); burst(r.x - R, r.y, 20, { angle: Math.PI, spread: 0.8, min: 200, max: 800, cols: ['#fff', '#ffd23c', '#ff7a1f'], type: 'spark', life: 0.5 });
     if (me) { FX.shake += 7; FX.zoomKick = 0.04; }
@@ -357,6 +420,15 @@ Bus.on('itemFire', (r, id) => {
 Bus.on('itemEnd', (r, id, why) => {
   const v = itemVol(r); if (v <= 0) return;
   if (id === 'bubble' && why !== 'block') { sfx('bubblePop', v * 0.6); burst(r.x, r.y, 12, { min: 150, max: 420, cols: ['#a9f0ff', '#fff'], size: 5, life: 0.4, vx: r.vx }); }
+  if (id === 'superjump' && why === 'land') {           // 하늘에서 내리꽂히는 번개 + 땅을 타고 퍼지는 번개
+    const T = LAB.race && LAB.race.world.terrain, gy = r.y + R; sfx('superLand', v);
+    spawnBolt(r.x - 260, r.y - 1500, r.x, gy, 12, 0.45);
+    for (const d of [-1, 1]) for (let i = 0; i < 2; i++) { const x1 = r.x + d * rand(260, 620); spawnBolt(r.x, gy, x1, (T ? T.heightAt(x1) : gy) - 6, 6, 0.4); }
+    wave(r.x, gy, '#3dff7a', 2200, 20); wave(r.x, gy, '#ffffff', 1200, 10);
+    burst(r.x, gy, 46, { angle: -Math.PI / 2, spread: 1.4, min: 300, max: 1600, cols: ['#3dff7a', '#b8ffc8', '#fff'], type: 'spark', size: 8, life: 0.7, vx: r.vx * 0.4 });
+    callout(r.x, r.y - R * 3, 'ZAP!', '#3dff7a', 34, 0.9);
+    if (r.isPlayer) { FX.shake += 18; FX.zoomKick = -0.06; flash('#d8ffe0', 0.25); buzz(70); }
+  }
   if (id === 'stealth') { sfx('stealthEnd', v * 0.8); wave(r.x, r.y, '#ffffff', 400, 5); if (r.isPlayer && why === 'attack') pop('은신 해제', '#b9c6ff', 26); }
 });
 Bus.on('block', (r, by, kind) => {

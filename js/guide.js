@@ -10,6 +10,7 @@ const GUIDE = {
   sound: { mark: '🎶', tip: '내 주변 모두를 공중으로 날려 버린다.', more: '원이 다 조여들면 터진다. 그 전에 원 밖으로 나가면 피한다.' },
   stealth: { mark: '👻', tip: '투명해져서 부딪히지 않고 지나간다. 조금 더 빨라진다.', more: '4초 동안 CRASH를 당하지 않는다. 미사일과 소리폭탄은 맞는다.' },
   sand: { mark: '💰', tip: '뒤에 모래주머니를 떨어뜨려 추격자를 감속시킨다.', more: '처음 밟은 상대 한 명에게만 적용된다. 점프하거나 버블로 막자.' },
+  superjump: { mark: '👟', tip: '하늘 높이 솟구쳐 앞으로 날아간다! 떨어질 때 ⚡', more: '4초쯤 떠 있다. 내려오다 부딪힌 상대는 CRASH. 미사일도 넘는다.' },
   ORIGINAL: { mark: '🌿', tip: '공중에서 꾹, 착지 직전에 떼면 PERFECT 가속!', more: '특별한 규칙 없이 점프와 착지로 겨룬다.' },
   CITY: { mark: '🏙️', tip: '빨간 감속 발판은 점프로 넘고, 파란 발판은 밟기.', more: '잘 넘으면 바로 가속 발판에 내려앉는다.' },
   SPACE: { mark: '🪐', tip: '중력이 약한 곳에서는 점프! 나는 동안 계속 빨라진다.', more: '중력이 강한 곳은 몸이 무거워져 땅에서 겨룬다.' },
@@ -62,6 +63,14 @@ const GUIDE_ART = {
   stealth(g, u, t, w, h, G, r) {
     const x = w * (u * 1.1 - 0.05), y = G - r; guideBall(g, w * 0.55, y, r, 200); guideBall(g, x, y, r, 322, 0.45);
     g.setLineDash([5, 5]); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r * 1.2, 0, TAU); g.stroke(); g.setLineDash([]); return null;
+  },
+  superjump(g, u, t, w, h, G, r, hop) {
+    const q = clamp((u - 0.1) / 0.62, 0, 1), x = w * (0.1 + q * 0.62), y = hop(0.1, 0.72, 0.62), hit = u > 0.72 ? (u - 0.72) / 0.28 : 0;
+    if (u > 0.08 && u < 0.2) for (const d of [-1, 1]) drawBolt(g, zigzag(w * 0.1, G - 4, w * (0.1 + d * 0.07), G + 6, 3, 5), 2.5);
+    if (q > 0 && q < 1) { const p = Math.max(0, q - 0.12); drawBolt(g, zigzag(w * (0.1 + p * 0.62), G - r - 4 * 0.62 * h * p * (1 - p), x, y, 4, 6), q > 0.5 ? 4 : 2.5); }
+    if (q > 0.5 && q < 1) guideWord(g, '⚡', x + r * 1.8, y - r, h * 0.15, '#3dff7a');
+    guideBall(g, w * (0.72 + hit * 0.45), G - r - Math.sin(hit * Math.PI) * h * 0.4, r, 200); if (hit) guideWord(g, 'CRASH!', w * 0.5, h * 0.3, h * 0.17, '#ffd84a');
+    return [hit ? w * (0.72 + hit * 0.12) : x, hit ? G - r : y];
   },
   ORIGINAL(g, u, t, w, h, G, r, hop) { const s = u < 0.15 ? '점프' : u < 0.52 ? '꾹!' : u < 0.63 ? '떼기!' : 'PERFECT'; guideWord(g, s, w * 0.5, h * 0.2, h * 0.15, u < 0.52 ? '#fff' : '#ffd84a'); return [w * (u * 1.1 - 0.05), hop(0.15, 0.62, 0.48)]; },
   CITY(g, u, t, w, h, G, r, hop) {

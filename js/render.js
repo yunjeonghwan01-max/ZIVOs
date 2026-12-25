@@ -87,6 +87,7 @@ const View = {
       if (dx > -1100 && dx < 1500) need = Math.max(need, Math.abs(dx - cam.lead * 0.5) + 160);
     }
     if (need > 0) zt = Math.max(zt * 0.78, Math.min(zt, (W / 2) / need));
+    if (f.fx.superjump) zt *= 0.85;                 // 슈퍼점프: 조금 멀리서 보아 높이가 느껴지게
     cam.zoom += (zt - cam.zoom) * Math.min(1, dt * 2.2);
     const z = cam.zoom;
     const leadT = race.look != null ? race.look : clamp(f.vx * 0.3, -150, 700) * (f.alive ? 1 : 0) + (W / z) * 0.06;

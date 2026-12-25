@@ -18,14 +18,28 @@ const ITEMS = {
   sand: { label: '모래주머니', color: '#ffbe47', cast: () => 0,
     fire(r, race) { race.items.sand.push({ owner: r, x: r.x - 120, ruin: r.ruin, t: 0 }); },
   },
+  // 슈퍼점프: 아주 높이, 앞으로 튀어 오른다. 떨어지기 시작하면 ⚡, 착지하면 ⚡가 조금 더 남는다. 착지하면 끝 (dur은 안전장치)
+  superjump: {
+    label: '슈퍼점프', color: '#3dff7a', cast: () => 0, dur: () => 12,
+    fire(r) {
+      r.vy = Math.min(r.vy, 0) - CFG.sjPow; r.vx = r.fx.superjump.vx = Math.max(r.vx, 0) + CFG.sjFwd; r.y -= 3;
+      r.grounded = false; r.noSnapT = 0.3; r.airTime = 0.01; r.manualAir = false; r.jumpCd = CFG.jumpCd; r.resetAir(); r.jelly.impulse(0, -1, 7);
+    },
+    step(r, race, e, dt) {
+      if (r.fx.stun || r.grounded && e.t > 0.2) { if (!r.fx.stun) r.boostT = Math.max(r.boostT, CFG.boostT); race.items.end(r, 'superjump', r.fx.stun ? 'hit' : 'land'); return; }
+      if (r.vy < 0) r.vy -= G * r.env.g * (1 - CFG.sjGrav) * dt;    // 올라가는 동안만 중력이 약하다 → 높이 오래 솟았다가 번개처럼 떨어진다
+      else r.boostT = Math.max(r.boostT, 0.3);                       // 낙하 중 ⚡
+      r.vx = Math.max(r.vx, e.vx);                                   // 공기저항으로 앞으로 가는 속도를 잃지 않는다
+    },
+  },
 };
 const ITEM_IDS = Object.keys(ITEMS);
 const MISSILE_R = 22;           // 로켓 반지름. 바닥에 붙어 달리므로 약 45px만 떠도 피한다
 const CUBE_R = 62;              // 큐브 획득 거리 (빠르게 지나가도 먹히도록 넉넉하게)
 const BAG_MAX = 2;
-// 큐브 확률 (니트로 / 버블 / 미사일 / 소리폭탄 / 은신 / 모래주머니). 순위 확률 × 역할 선호 → 합이 100%가 되게 나눈다
-const RANK_ODDS = { LEAD: [10, 25, 0, 50, 15, 20], SAFE: [20, 25, 20, 20, 15, 14], CUT: [20, 25, 20, 20, 15, 12], OUT: [30, 10, 30, 10, 20, 7], TAIL: [40, 5, 25, 5, 25, 3] };
-const ROLE_ODDS = { NORMAL: [1, 1, 1, 1, 1, 1], RIVAL: [1.3, 1, 1.2, 0.7, 1.1, 1], JOKER: [0.8, 0.5, 1.4, 2, 1.1, 1.4], HIDDEN: [1.6, 0.7, 0.7, 0.5, 1.6, 1] };
+// 큐브 확률 (니트로 / 버블 / 미사일 / 소리폭탄 / 은신 / 모래주머니 / 슈퍼점프). 순위 확률 × 역할 선호 → 합이 100%가 되게 나눈다
+const RANK_ODDS = { LEAD: [10, 25, 0, 50, 15, 20, 10], SAFE: [20, 25, 20, 20, 15, 14, 15], CUT: [20, 25, 20, 20, 15, 12, 20], OUT: [30, 10, 30, 10, 20, 7, 20], TAIL: [40, 5, 25, 5, 25, 3, 25] };
+const ROLE_ODDS = { NORMAL: [1, 1, 1, 1, 1, 1, 1], RIVAL: [1.3, 1, 1.2, 0.7, 1.1, 1, 1.1], JOKER: [0.8, 0.5, 1.4, 2, 1.1, 1.4, 1.3], HIDDEN: [1.6, 0.7, 0.7, 0.5, 1.6, 1, 1.4] };
 
 // 점 (px,py)에서 선분까지의 거리² — 한 프레임에 지나간 길 전체로 판정한다
 function segDist2(px, py, x0, y0, x1, y1) {
@@ -208,7 +222,7 @@ class ItemSystem {
   }
   bandOf(r) { let k = 1, n = 0; for (const o of this.race.racers) if (o.alive) { n++; if (o.x > r.x) k++; } return this.band(k, n); } // 획득하는 순간의 실제 위치
   odds(r) {
-    const w = (CFG.rankOdds ? RANK_ODDS[this.bandOf(r)] : ITEM_IDS.map(() => 20)).map((v, i) => v * (ITEM_IDS[i] === 'sand' ? CFG.sandOdds : 1) * (CFG.roleOdds && r.brain ? ROLE_ODDS[r.role || 'NORMAL'][i] : 1));
+    const w = (CFG.rankOdds ? RANK_ODDS[this.bandOf(r)] : ITEM_IDS.map(() => 20)).map((v, i) => v * (ITEM_IDS[i] === 'sand' ? CFG.sandOdds : ITEM_IDS[i] === 'superjump' ? CFG.sjOdds : 1) * (CFG.roleOdds && r.brain ? ROLE_ODDS[r.role || 'NORMAL'][i] : 1));
     const sum = w.reduce((p, v) => p + v, 0); return w.map(v => v / sum);
   }
   pickItem(r) {

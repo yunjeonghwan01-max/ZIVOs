@@ -66,7 +66,7 @@ const ItemAI = {
       const a = m.alarms[i]; if (t < a.at) continue;
       const has = id => r.bag.includes(id) && !r.fx[id] && !r.cast;
       if ((a.kind === 'missile' ? a.key.ruin : a.src.ruin) != r.ruin || t > a.at + 1.5 || r.fx.bubble || a.key.dead || (a.kind === 'aim' || a.kind === 'sound') && a.src.cast !== a.key) { m.alarms.splice(i, 1); continue; }
-      const id = has('bubble') ? 'bubble' : a.kind === 'crash' && has('stealth') ? 'stealth' : null;
+      const id = has('bubble') ? 'bubble' : a.kind === 'crash' && has('stealth') ? 'stealth' : a.kind === 'missile' && r.grounded && has('superjump') ? 'superjump' : null;   // 미사일은 슈퍼점프로 넘는다
       if (id) { m.queue = { id, t: 0, why: 'guard', force: true }; m.follow = null; m.alarms.splice(i, 1); continue; }
       if (a.kind !== 'missile') { m.alarms.splice(i, 1); continue; }
       // 막을 것이 없으면 점프로 피한다. 회피 성향이 낮거나 서툴면 못 한다
@@ -214,6 +214,16 @@ const ItemAI = {
       if (S.spr && S.left > 40 && pack) { v = Math.max(v, 0.72); why = 'finish'; }
       if (S.chase) { v = Math.max(v, 0.85); why = 'finish'; }
       return { v, why };
+    },
+    // 슈퍼점프: 땅에서만. 앞 상대 위로 ⚡ 낙하 · 탈락권 만회 · 결승 직전 승부
+    superjump(r, race, S) {
+      if (r.fx.superjump || !r.grounded) return { v: 0 };
+      const a = S.ahead; let v = 0.2, why = 'run', target = null;
+      if (a && a.hit && a.g > 25 && a.g < 60 && !a.o.fx.bubble && r.brain.canTarget(a.o, r, race)) { v = 0.6 + 0.2 * r.brain.p.aggro; why = 'stomp'; target = a.o; }
+      if (S.out) v = Math.max(v, 0.6);
+      if (S.spr && S.spr.out && S.left > 150) { v = Math.max(v, 0.85); why = 'finish'; }
+      if (S.chase) { v = Math.max(v, 0.8); why = 'finish'; }
+      return { v, why, target };
     },
   },
   // 쓰기로 마음먹는 문턱. 역할마다 아끼는 정도가 다르다

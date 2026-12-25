@@ -219,7 +219,7 @@
     else if (up) { e.preventDefault(); if (!e.repeat) requestJump(); }
     else if (c === 'KeyE') { if (!e.repeat) useItem(); }
     else if (c === 'KeyQ') { if (!e.repeat) swapItem(); }
-    else if (/^Digit[1-6]$/.test(c) && CFG.items && CFG.itemBar && LAB.DEV) { if (!e.repeat) giveItem(ITEM_IDS[c[5] - 1]); }
+    else if (/^Digit[1-7]$/.test(c) && CFG.items && CFG.itemBar && LAB.DEV) { if (!e.repeat) giveItem(ITEM_IDS[c[5] - 1]); }
     else if (c === 'KeyS' || c === 'ArrowDown') { e.preventDefault(); brake = LAB.state === 'play'; }
     else if (c === 'KeyM' && !e.repeat) LAB.nextBgm();
     else if (c === 'KeyC' && !e.repeat && LAB.DEV) LAB.nextCtl();

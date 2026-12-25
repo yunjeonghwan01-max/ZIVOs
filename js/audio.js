@@ -194,6 +194,9 @@ const Sfx = (() => {
     },
     stealth(v = 1) { tone(1400, 0.5, 'sine', 0.09 * v, 240); noise(0.6, 0.16 * v, 5000, 'bandpass', 500); [12, 7, 3].forEach((s, i) => tone(523 * Math.pow(2, s / 12), 0.3, 'sine', 0.06 * v, null, i * 0.09)); },
     stealthEnd(v = 1) { tone(260, 0.3, 'sine', 0.08 * v, 1200); },
+    // 슈퍼점프: 솟구치는 바람 + 지직거리는 전기 / 착지: 번개 치는 소리
+    superjump(v = 1) { tone(160, 0.8, 'sawtooth', 0.13 * v, 1500); noise(0.7, 0.35 * v, 900, 'bandpass', 6500); tone(70, 0.3, 'sine', 0.5 * v, 160); [0, 0.07, 0.16, 0.24].forEach(d => { noise(0.04, 0.3 * v, 5200, 'highpass', null, d); tone(1800, 0.04, 'square', 0.05 * v, 900, d); }); },
+    superLand(v = 1) { noise(0.06, 0.6 * v, 7000, 'highpass'); tone(1500, 0.12, 'square', 0.07 * v, 260); noise(1.3, 0.6 * v, 2600, 'lowpass', 90, 0.03); tone(62, 0.8, 'sine', 0.65 * v, 28, 0.02); [0.1, 0.19, 0.33].forEach(d => noise(0.05, 0.25 * v, 4800, 'highpass', null, d)); },
     missileTick(k, v = 1) { tone(740 + 700 * k, 0.07, 'square', (0.06 + 0.04 * k) * v); noise(0.04, 0.12 * v, 2500, 'bandpass'); },   // 시전 예고: 점점 빨라지고 높아진다
     missileGo(v = 1) { if (play('missile', v)) return; noise(0.9, 0.5 * v, 900, 'bandpass', 5200); tone(240, 0.7, 'sawtooth', 0.13 * v, 1100); tone(70, 0.35, 'sine', 0.5 * v, 32); },
     missileHit(v = 1) { tone(110, 0.4, 'sine', 0.6 * v, 28); noise(0.7, 0.6 * v, 2600, 'lowpass', 80); tone(900, 0.5, 'triangle', 0.1 * v, 180, 0.05); },
